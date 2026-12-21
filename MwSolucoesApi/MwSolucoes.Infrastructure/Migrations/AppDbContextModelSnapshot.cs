@@ -118,9 +118,18 @@ namespace MwSolucoes.Infrastructure.Migrations
                     b.Property<int>("EquipmentType")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsPaid")
+                        .HasColumnType("boolean");
+
                     b.Property<decimal?>("PartsCost")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTime?>("PaymentDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PaymentMethod")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Protocol")
                         .IsRequired()
@@ -140,6 +149,7 @@ namespace MwSolucoes.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.Property<string>("TechnicalDiagnosis")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<Guid?>("TechnicianId")
