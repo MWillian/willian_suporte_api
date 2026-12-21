@@ -16,6 +16,8 @@
 appsettings.Development.json
 appsettings.Local.json
 .env
+.env.*
+!.env.example
 .github/*
 .github
 
