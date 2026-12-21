@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "WillianSuporte.Application": {
+      "commandName": "Project"
+    },
+    "Perfil 1": {
+      "commandName": "Executable"
+    }
+  }
+}
