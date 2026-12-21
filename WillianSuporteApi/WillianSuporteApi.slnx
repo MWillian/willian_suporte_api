@@ -4,5 +4,6 @@
   <Project Path="WillianSuporte.Domain/WillianSuporte.Domain.csproj" Id="3d809cd3-beec-40f9-9d73-6473e338b308" />
   <Project Path="WillianSuporte.Exception/WillianSuporte.Exception.csproj" Id="f3c854f1-f6fd-4d83-8501-e94c84a883da" />
   <Project Path="WillianSuporte.Infrastructure/WillianSuporte.Infrastructure.csproj" Id="d0d6ccce-8ef8-4bbe-8343-67e31f33874f" />
+  <Project Path="../WillianSuporte.Tests/WillianSuporte.Tests.csproj" />
   <Project Path="WillianSuporte.Api/WillianSuporte.Api.csproj" />
 </Solution>
