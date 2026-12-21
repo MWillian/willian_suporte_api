@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\WillianSuporteApi\WillianSuporte.Application\WillianSuporte.Application.csproj" />
+    <ProjectReference Include="..\WillianSuporte.Application\WillianSuporte.Application.csproj" />
   </ItemGroup>
 
 </Project>
