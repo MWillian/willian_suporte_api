@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using MwSolucoes.Application.Interfaces;
 using MwSolucoes.Application.Mappers;
 using MwSolucoes.Communication.Requests.Auth;
@@ -21,8 +22,9 @@ namespace MwSolucoes.Application.Services
         private readonly IRefreshTokenRepository _refreshTokenRepository;
         private readonly IEmailService _emailService;
         private readonly ILogger<AuthService> _logger;
+        private readonly string _frontendBaseUrl;
 
-        public AuthService(IUserRepository userRepository, IPasswordEncrypter passwordEncrypter, ITokenGenerator tokenGenerator, IRefreshTokenRepository refreshTokenRepository, ILogger<AuthService> logger, IEmailService emailService)
+        public AuthService(IUserRepository userRepository, IPasswordEncrypter passwordEncrypter, ITokenGenerator tokenGenerator, IRefreshTokenRepository refreshTokenRepository, ILogger<AuthService> logger, IEmailService emailService, IConfiguration configuration)
         {
             _userRepository = userRepository;
             _passwordEncrypter = passwordEncrypter;
@@ -30,6 +32,8 @@ namespace MwSolucoes.Application.Services
             _refreshTokenRepository = refreshTokenRepository;
             _logger = logger;
             _emailService = emailService;
+            _frontendBaseUrl = configuration["Frontend:BaseUrl"]
+                ?? throw new InvalidOperationException("A configuração Frontend:BaseUrl é obrigatória.");
         }
 
         public async Task ForgotPasswordAsync(string email)
@@ -41,7 +45,7 @@ namespace MwSolucoes.Application.Services
             }
             var tokenEntity = user.GeneratePasswordResetToken(15);
             await _userRepository.Update(user);
-            string resetLink = $"http://localhost:4200/resetar-senha?token={tokenEntity.Token}";
+            string resetLink = $"{_frontendBaseUrl.TrimEnd('/')}/resetar-senha?token={Uri.EscapeDataString(tokenEntity.Token)}";
             await _emailService.SendPasswordResetAsync(user.Email, user.Name, resetLink);
         }
 

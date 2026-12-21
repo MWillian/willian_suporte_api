@@ -7,9 +7,18 @@ using MwSolucoes.Domain.Enums;
 using MwSolucoes.Infrastructure;
 using QuestPDF.Infrastructure;
 using Serilog;
+using System.Data.Common;
 using System.Net;
 using System.Text;
 using System.Threading.RateLimiting;
+
+var environmentName = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
+    ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+
+if (string.Equals(environmentName, "Development", StringComparison.OrdinalIgnoreCase))
+{
+    DotNetEnv.Env.NoClobber().TraversePath().Load();
+}
 
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Information()
@@ -17,6 +26,13 @@ Log.Logger = new LoggerConfiguration()
     .CreateBootstrapLogger();
 
 var builder = WebApplication.CreateBuilder(args);
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? throw new InvalidOperationException("Configure pelo menos uma origem em Cors:AllowedOrigins.");
+
+if (allowedOrigins.Length == 0)
+{
+    throw new InvalidOperationException("Configure pelo menos uma origem em Cors:AllowedOrigins.");
+}
 
 builder.Host.UseSerilog((context, services, configuration) => configuration
     .ReadFrom.Configuration(context.Configuration)
@@ -27,7 +43,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendCorsPolicy", policy =>
     {
-        policy.WithOrigins("http://localhost:3000", "https://meusite.com")
+        policy.WithOrigins(allowedOrigins)
               .AllowAnyMethod()
               .AllowAnyHeader()
               .AllowCredentials();
@@ -76,13 +92,37 @@ QuestPDF.Settings.License = LicenseType.Community;
 
 try
 {
-    var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-    builder.Services.AddInfrastructure(builder.Configuration, connectionString!);
+    string connectionString;
+    if (builder.Environment.IsDevelopment())
+    {
+        var postgresSettings = new DbConnectionStringBuilder
+        {
+            ["Host"] = builder.Configuration["POSTGRES_HOST"] ?? "localhost",
+            ["Port"] = GetRequiredConfiguration(builder.Configuration, "POSTGRES_PORT"),
+            ["Database"] = GetRequiredConfiguration(builder.Configuration, "POSTGRES_DB"),
+            ["Username"] = GetRequiredConfiguration(builder.Configuration, "POSTGRES_USER"),
+            ["Password"] = GetRequiredConfiguration(builder.Configuration, "POSTGRES_PASSWORD")
+        };
+
+        connectionString = postgresSettings.ConnectionString;
+    }
+    else
+    {
+        connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+            ?? throw new InvalidOperationException("A configuração ConnectionStrings:DefaultConnection é obrigatória.");
+    }
+
+    builder.Services.AddInfrastructure(builder.Configuration, connectionString);
     builder.Services.AddApplication();
 
-    var signingKey = builder.Configuration.GetValue<string>("Settings:Jwt:SigningKey") ?? string.Empty;
-    var issuer = builder.Configuration.GetValue<string>("Settings:Jwt:Issuer") ?? string.Empty;
-    var audience = builder.Configuration.GetValue<string>("Settings:Jwt:Audience") ?? string.Empty;
+    var signingKey = GetRequiredConfiguration(builder.Configuration, "Settings:Jwt:SigningKey");
+    if (Encoding.UTF8.GetByteCount(signingKey) < 32)
+    {
+        throw new InvalidOperationException("Settings:Jwt:SigningKey deve ter pelo menos 32 bytes.");
+    }
+
+    var issuer = GetRequiredConfiguration(builder.Configuration, "Settings:Jwt:Issuer");
+    var audience = GetRequiredConfiguration(builder.Configuration, "Settings:Jwt:Audience");
 
     builder.Services
         .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -170,3 +210,8 @@ finally
 {
     Log.CloseAndFlush();
 }
+
+static string GetRequiredConfiguration(IConfiguration configuration, string key) =>
+    configuration[key] is { } value && !string.IsNullOrWhiteSpace(value)
+        ? value
+        : throw new InvalidOperationException($"A configuração {key} é obrigatória.");

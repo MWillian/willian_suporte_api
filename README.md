@@ -45,26 +45,35 @@ A primeira fase do back-end, contemplando as regras de negócio core e o pilar d
 
 ## Banco de dados local
 
-O PostgreSQL pode ser iniciado com Docker Compose sem criar um Dockerfile próprio. A imagem oficial já contém tudo necessário para o banco.
+Em desenvolvimento, a API carrega o `.env` local automaticamente. O mesmo arquivo fornece as variáveis para o PostgreSQL no Docker Compose. Mantenha essas configurações locais no `.env`, não em `appsettings.Development.json`. O `.env` não deve ser usado em produção; nesse ambiente, configure variáveis de ambiente no serviço de hospedagem.
 
-Copie o exemplo de ambiente e personalize a senha:
+Copie o exemplo e substitua os valores de exemplo: defina uma senha para o banco, uma chave JWT aleatória com pelo menos 32 bytes e uma chave Resend válida para habilitar o envio de e-mails:
 
 ```powershell
 Copy-Item .env.example .env
+```
+
+Inicie o PostgreSQL:
+
+```powershell
 docker compose up -d postgres
 docker compose ps
 ```
 
-Depois, configure a conexão por User Secret na API:
+Execute a API pelo perfil `https` do projeto para carregar `ASPNETCORE_ENVIRONMENT=Development` e ler o `.env`. Se iniciar sem um perfil, defina o ambiente explicitamente:
 
 ```powershell
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=williansuporte_api;Username=postgres;Password=troque_esta_senha" --project .\MwSolucoesApi\MwSolucoesApi\MwSolucoes.Api.csproj
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+dotnet run --project .\MwSolucoesApi\MwSolucoesApi\MwSolucoes.Api.csproj
 ```
 
-O mesmo usuário e senha devem estar definidos no `.env`. Para criar ou atualizar as tabelas:
+Para aplicar migrations:
 
 ```powershell
+$env:ASPNETCORE_ENVIRONMENT = "Development"
 dotnet ef database update `
   --project .\MwSolucoesApi\MwSolucoes.Infrastructure\MwSolucoes.Infrastructure.csproj `
   --startup-project .\MwSolucoesApi\MwSolucoesApi\MwSolucoes.Api.csproj
 ```
+
+`POSTGRES_*` é usado pela API local e pelo Compose. `Settings__Jwt__SigningKey`, `Resend__ApiKey`, `Frontend__BaseUrl` e `Cors__AllowedOrigins__*` são lidos pela API. Não commite o `.env`; o `.gitignore` exclui arquivos de ambiente locais e mantém apenas `.env.example` versionado.
