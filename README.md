@@ -40,5 +40,31 @@ A primeira fase do back-end, contemplando as regras de negócio core e o pilar d
 
 * Construção do front-end utilizando o framework Angular.
 * Implementação de um módulo de integração com API de pagamentos.
-* Containerização da aplicação utilizando Docker.
+* Finalização da containerização da aplicação utilizando Docker.
 * Configuração e deploy em VPS com aquisição de domínio próprio.
+
+## Banco de dados local
+
+O PostgreSQL pode ser iniciado com Docker Compose sem criar um Dockerfile próprio. A imagem oficial já contém tudo necessário para o banco.
+
+Copie o exemplo de ambiente e personalize a senha:
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d postgres
+docker compose ps
+```
+
+Depois, configure a conexão por User Secret na API:
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=williansuporte_api;Username=postgres;Password=troque_esta_senha" --project .\MwSolucoesApi\MwSolucoesApi\MwSolucoes.Api.csproj
+```
+
+O mesmo usuário e senha devem estar definidos no `.env`. Para criar ou atualizar as tabelas:
+
+```powershell
+dotnet ef database update `
+  --project .\MwSolucoesApi\MwSolucoes.Infrastructure\MwSolucoes.Infrastructure.csproj `
+  --startup-project .\MwSolucoesApi\MwSolucoesApi\MwSolucoes.Api.csproj
+```
