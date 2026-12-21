@@ -1,4 +1,5 @@
 using WillianSuporte.Domain.Entities;
+using WillianSuporte.Domain.Enums;
 using WillianSuporte.Domain.Repositories.Filters;
 
 namespace WillianSuporte.Domain.Repositories
@@ -14,6 +15,7 @@ namespace WillianSuporte.Domain.Repositories
         Task<bool> ExistUserWithPhoneNumber(string phoneNumber, Guid? currentUserId = null);
         Task<bool> ExistUserByCpf(string cpf, Guid? currentUserId = null);
         Task<bool> IsActive(Guid id);
-        Task<User?> GetByResetTokenAsync(string token);
+        Task<User?> GetByTokenAsync(string token);
+        Task InvalidateTokensAsync(Guid userId, UserTokenPurpose purpose);
     }
 }

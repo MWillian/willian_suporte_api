@@ -10,13 +10,13 @@ namespace WillianSuporte.Application.Mappers
 {
     public static class UserMapper
     {
-        public static ResponseRegisterUser ToResponseRegisterUser(User user, string accessToken, string refreshToken)
+        public static ResponseRegisterUser ToResponseRegisterUser(User user)
         {
             return new ResponseRegisterUser
             {
                 Name = user.Name,
-                Token = accessToken,
-                RefreshToken = refreshToken
+                Email = user.Email,
+                EmailConfirmationRequired = !user.IsEmailConfirmed
             };
         }
         public static ResponseLogin ToResponseLogin(User user, string accessToken, string refreshToken)
@@ -30,7 +30,17 @@ namespace WillianSuporte.Application.Mappers
         }
         public static User ToUser(RequestRegisterUser request, string passwordHash)
         {
-            var address = new Address(request.Logradouro, request.Numero, request.Bairro, request.Cidade, request.Estado, request.Cep);
+            Address? address = null;
+            if (!string.IsNullOrWhiteSpace(request.Logradouro))
+            {
+                address = new Address(
+                    request.Logradouro,
+                    request.Numero!,
+                    request.Bairro!,
+                    request.Cidade!,
+                    request.Estado!,
+                    request.Cep!);
+            }
             return new User(request.Name, request.Email, passwordHash, request.PhoneNumber, request.Cpf, 0, 0, address);
         }
         public static ResponseGetUser ToResponseGetUser(User user)
@@ -58,14 +68,14 @@ namespace WillianSuporte.Application.Mappers
             {
                 Name = user.Name,
                 Email = user.Email,
-                PhoneNumber = user.PhoneNumber,
-                Cpf = user.CPF,
-                Logradouro = user.Address.Logradouro,
-                Numero = user.Address.Numero,
-                Bairro = user.Address.Bairro,
-                Cidade = user.Address.Cidade,
-                Estado = user.Address.Estado,
-                Cep = user.Address.Cep,
+                PhoneNumber = user.PhoneNumber?.Number,
+                Cpf = user.CPF?.Number,
+                Logradouro = user.Address?.Logradouro,
+                Numero = user.Address?.Numero,
+                Bairro = user.Address?.Bairro,
+                Cidade = user.Address?.Cidade,
+                Estado = user.Address?.Estado,
+                Cep = user.Address?.Cep,
             };
         }
         public static DomainUserFilters MapToDomainFilters(UserFilters? filters)

@@ -1,5 +1,6 @@
 using WillianSuporte.Domain.TemplateRenderer;
 using Microsoft.AspNetCore.Hosting;
+using System.Net;
 
 namespace WillianSuporte.Infrastructure.Communication
 {
@@ -25,7 +26,7 @@ namespace WillianSuporte.Infrastructure.Communication
             string htmlContent = await File.ReadAllTextAsync(filePath);
             foreach (var replacement in replacements)
             {
-                htmlContent = htmlContent.Replace($"{{{{{replacement.Key}}}}}", replacement.Value);
+                htmlContent = htmlContent.Replace($"{{{{{replacement.Key}}}}}", WebUtility.HtmlEncode(replacement.Value));
             }
             return htmlContent;
         }

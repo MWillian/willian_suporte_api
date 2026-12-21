@@ -44,11 +44,42 @@ Autentica o usuário e emite os tokens de acesso. O *Refresh Token* é retornado
 
 * `400 Bad Request`: Erro de validação nos campos enviados.
 * `401 Unauthorized`: Credenciais (e-mail ou senha) incorretas.
-* `404 Not Found`: Usuário não cadastrado.
+* `422 Unprocessable Entity`: A conta ainda não teve o e-mail confirmado ou está inativa.
 
 ---
 
-### 2. Atualizar Token (Refresh)
+### 2. Confirmar E-mail de Cadastro
+
+Confirma a conta usando o token recebido por e-mail. O link expira em 24 horas.
+
+* **Método:** `POST`
+* **Rota:** `/api/Auth/confirm-email`
+* **Autenticação:** Nenhuma
+
+```json
+{ "token": "token-recebido-no-link" }
+```
+
+* `204 No Content`: E-mail confirmado; a pessoa já pode entrar.
+* `404 / 422`: Token inexistente, expirado ou já utilizado.
+
+---
+
+### 3. Reenviar Confirmação de E-mail
+
+* **Método:** `POST`
+* **Rota:** `/api/Auth/resend-confirmation`
+* **Autenticação:** Nenhuma
+
+```json
+{ "email": "usuario@email.com" }
+```
+
+Retorna sempre `200 OK` com uma mensagem genérica para não revelar se o e-mail está cadastrado. Um novo link invalida os links anteriores.
+
+---
+
+### 4. Atualizar Token (Refresh)
 
 Gera um novo token JWT de acesso utilizando um *Refresh Token* válido armazenado nos cookies do navegador.
 
@@ -85,7 +116,7 @@ Gera um novo token JWT de acesso utilizando um *Refresh Token* válido armazenad
 
 ---
 
-### 3. Realizar Logout
+### 5. Realizar Logout
 
 Revoga o *Refresh Token* atual no banco de dados e limpa os cookies da sessão do navegador.
 
@@ -112,33 +143,80 @@ Revoga o *Refresh Token* atual no banco de dados e limpa os cookies da sessão d
 
 ---
 
-### 4. Atualizar Senha
+### 6. Solicitar Alteração de Senha
 
-Permite que o usuário autenticado altere sua própria senha de acesso.
+Solicita a alteração da senha. A nova senha só é aplicada depois que a pessoa confirma o link enviado ao e-mail cadastrado; o link expira em 1 hora.
 
 * **Método:** `PUT`
-* **Rota:** `/api/Auth/me`
+* **Rota:** `/api/Auth/update-password/me`
 * **Autenticação:** Requer Token JWT (`Authorization: Bearer <token>`)
 * **Rate Limit:** Aplicado (Política `auth`)
 
 **Corpo da Requisição (JSON)**
-*(A estrutura exata depende do seu `RequestUpdatePassword`)*
 
 ```json
 {
   "currentPassword": "SenhaAntiga123!",
-  "newPassword": "NovaSenhaSegura456!"
+  "newPassword": "NovaSenhaSegura456!",
+  "confirmNewPassword": "NovaSenhaSegura456!"
 }
 
 ```
 
 **Respostas Esperadas**
 
-* `204 No Content`: Senha atualizada com sucesso.
-* `400 Bad Request`: Erro de validação nos campos (ex: nova senha não atende aos requisitos) ou senha atual incorreta (dependendo da regra de negócio de mensagens).
+* `202 Accepted`: Solicitação recebida; confirmação enviada por e-mail.
+* `400 Bad Request`: Erro de validação nos campos.
 * `401 Unauthorized`: Token JWT ausente ou expirado.
 
---- 
+### 7. Confirmar Alteração de Senha
+
+* **Método:** `POST`
+* **Rota:** `/api/Auth/confirm-password-change`
+* **Autenticação:** Nenhuma
+
+```json
+{ "token": "token-recebido-no-link" }
+```
+
+* `204 No Content`: Senha alterada; as sessões de atualização existentes são revogadas.
+* `404 / 422`: Token inválido, expirado ou já utilizado.
+
+---
+
+### 8. Solicitar Alteração de E-mail
+
+Exige a senha atual e envia um link de confirmação para o novo endereço. O e-mail da conta só muda após a confirmação.
+
+* **Método:** `PUT`
+* **Rota:** `/api/Auth/update-email/me`
+* **Autenticação:** Requer Token JWT
+
+```json
+{
+  "newEmail": "novo@email.com",
+  "currentPassword": "SenhaAtual123!"
+}
+```
+
+* `202 Accepted`: Solicitação recebida; confirmação enviada ao novo endereço.
+* `409 Conflict`: O novo endereço já está cadastrado.
+* `401 / 422`: Sessão inválida, senha atual incorreta ou dados inválidos.
+
+### 9. Confirmar Alteração de E-mail
+
+* **Método:** `POST`
+* **Rota:** `/api/Auth/confirm-email-change`
+* **Autenticação:** Nenhuma
+
+```json
+{ "token": "token-recebido-no-link" }
+```
+
+* `204 No Content`: E-mail atualizado.
+* `404 / 422 / 409`: Token inválido, expirado ou novo endereço já cadastrado.
+
+---
 
 ## Módulo: Usuários (`/api/User`)
 
@@ -148,7 +226,7 @@ Este módulo gerencia as contas de usuários da plataforma (Clientes e Técnicos
 
 ### 1. Criar Usuário (Registro)
 
-Cria uma nova conta de usuário no sistema. Geralmente utilizado na tela de cadastro público de clientes.
+Cria uma conta de cliente pendente de confirmação. O endpoint envia um link por e-mail e não autentica a pessoa automaticamente.
 
 * **Método:** `POST`
 * **Rota:** `/api/User`
@@ -156,34 +234,24 @@ Cria uma nova conta de usuário no sistema. Geralmente utilizado na tela de cada
 * **Rate Limit:** Aplicado (Política `auth` - previne criação em massa/spam)
 
 **Corpo da Requisição (JSON)**
-*(Exemplo inferido das entidades do domínio)*
 
 ```json
 {
-  "name": "Nome Completo do Usuário",
+  "name": "Nome Completo",
   "email": "usuario@email.com",
-  "password": "SenhaSegura123!",
-  "cpf": "12345678901",
-  "phoneNumber": "11999999999",
-  "address": {
-    "logradouro": "Rua Exemplo",
-    "numero": "123",
-    "bairro": "Centro",
-    "cidade": "São Paulo",
-    "estado": "SP",
-    "cep": "01000000"
-  }
-}
+  "password": "SenhaSegura123!"
 
 ```
 
 **Respostas Esperadas**
 
-* `201 Created`: Usuário criado com sucesso.
-* **Corpo:** Retorna os dados do usuário recém-criado (sem a senha).
+* `202 Accepted`: Conta criada; a confirmação foi enviada ao e-mail informado.
+* **Corpo:** Retorna nome, e-mail e indicação de que a confirmação é necessária. Tokens de acesso não são emitidos antes da confirmação.
 
 
-* `400 Bad Request`: Erro de validação nos dados enviados (ex: CPF inválido, e-mail já em uso ou campos obrigatórios ausentes).
+Telefone, CPF e endereço são opcionais no cadastro. Se informar qualquer parte do endereço, deve informar todos os campos. CPF é exigido antes de criar uma solicitação de serviço.
+* `400 Bad Request`: Erro de validação.
+* `409 Conflict`: E-mail, telefone ou CPF já cadastrado.
 
 ---
 
@@ -225,7 +293,7 @@ Retorna as informações da conta do próprio usuário que está realizando a re
 
 ### 3. Atualizar Meu Perfil
 
-Atualiza as informações de cadastro do próprio usuário autenticado.
+Atualiza nome, telefone, CPF e endereço da própria conta. O e-mail não é alterado por esta rota; use o fluxo de alteração de e-mail em `/api/Auth`.
 
 * **Método:** `PUT`
 * **Rota:** `/api/User/me`
@@ -236,15 +304,14 @@ Atualiza as informações de cadastro do próprio usuário autenticado.
 ```json
 {
   "name": "Nome Atualizado",
-  "phoneNumber": "11988888888",
-  "address": {
-    "logradouro": "Nova Rua",
-    "numero": "456",
-    "bairro": "Novo Bairro",
-    "cidade": "São Paulo",
-    "estado": "SP",
-    "cep": "02000000"
-  }
+  "phoneNumber": null,
+  "cpf": "12345678901",
+  "logradouro": null,
+  "numero": null,
+  "bairro": null,
+  "cidade": null,
+  "estado": null,
+  "cep": null
 }
 
 ```
@@ -584,11 +651,7 @@ Abre uma nova ordem de serviço na plataforma vinculada ao cliente autenticado. 
 {
   "equipmentType": 1, 
   "brandModel": "Notebook Dell Inspiron 15",
-  "reportedProblem": "A tela está piscando e o teclado parou de funcionar.",
-  "technicalDiagnosis": "",
-  "partsCost": 0,
-  "requiresDownPayment": false,
-  "serviceIds": [1, 2]
+  "reportedProblem": "A tela está piscando e o teclado parou de funcionar."
 }
 
 ```
@@ -596,7 +659,8 @@ Abre uma nova ordem de serviço na plataforma vinculada ao cliente autenticado. 
 **Respostas Esperadas**
 
 * `201 Created`: Serviço criado com sucesso. Retorna os dados da solicitação recém-gerada, incluindo o ID e o Número de Protocolo.
-* `400 / 422`: Erro de validação (ex: nenhum serviço selecionado, modelo em branco).
+* `400 / 422`: Erro de validação (ex: tipo de equipamento inválido ou modelo em branco).
+* `422 Unprocessable Entity`: O CPF precisa estar preenchido no perfil antes de abrir a solicitação.
 * `401 Unauthorized`: Token ausente ou inválido.
 * `409 Conflict`: Conflito na geração do protocolo (Raro).
 

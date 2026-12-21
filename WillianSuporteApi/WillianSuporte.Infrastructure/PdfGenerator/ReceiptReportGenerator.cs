@@ -31,7 +31,7 @@ namespace WillianSuporte.Infrastructure.PdfGenerator
             container.Column(column =>
             {
                 column.Item().Border(1).BorderColor(Colors.Black).Background(Colors.Grey.Lighten3).Padding(8).AlignCenter()
-                    .Text("MW SOLUÇÕES - RECIBO DE QUITAÇÃO E TERMO DE GARANTIA")
+                    .Text("WILLIANSUPORTE - RECIBO DE QUITAÇÃO E TERMO DE GARANTIA")
                     .FontSize(12).Bold();
 
                 column.Item().BorderLeft(1).BorderRight(1).BorderBottom(1).BorderColor(Colors.Black).Padding(5).Row(row =>
@@ -115,7 +115,7 @@ namespace WillianSuporte.Infrastructure.PdfGenerator
                     row.RelativeItem().AlignCenter().Column(c =>
                     {
                         c.Item().AlignCenter().Text("_________________________________________");
-                        c.Item().AlignCenter().PaddingTop(2).Text("MW Soluções (Técnico Responsável)").SemiBold();
+                        c.Item().AlignCenter().PaddingTop(2).Text("WillianSuporte (Técnico Responsável)").SemiBold();
                     });
                 });
             });
@@ -125,7 +125,7 @@ namespace WillianSuporte.Infrastructure.PdfGenerator
         {
             container.AlignCenter().PaddingTop(10).Text(x =>
             {
-                x.Span("Documento gerado eletronicamente pela MW Soluções. Página ");
+                x.Span("Documento gerado eletronicamente pelo WillianSuporte. Página ");
                 x.CurrentPageNumber();
                 x.Span(" de ");
                 x.TotalPages();

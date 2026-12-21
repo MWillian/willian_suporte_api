@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using WillianSuporte.Domain.Entities;
+using WillianSuporte.Domain.Enums;
 using WillianSuporte.Domain.Repositories;
 using WillianSuporte.Domain.Repositories.Filters;
 using WillianSuporte.Domain.ValueObjects;
@@ -19,8 +20,11 @@ namespace WillianSuporte.Infrastructure.Repositories
             await _context.Users.AddAsync(user);
             await _context.SaveChangesAsync();
         }
-        public async Task<User?> GetByEmail(string email) =>
-            await _context.Users.FirstOrDefaultAsync(u => u.Email.Equals(email));
+        public async Task<User?> GetByEmail(string email)
+        {
+            var normalizedEmail = email.Trim().ToLower();
+            return await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail);
+        }
         public async Task<User?> GetById(Guid id) =>
             await _context.Users.FirstOrDefaultAsync(u => u.Id == id);
 
@@ -78,17 +82,18 @@ namespace WillianSuporte.Infrastructure.Repositories
         }
         public async Task<bool> ExistUserWithEmail(string email, Guid? currentUserId = null)
         {
-            return await _context.Users.AnyAsync(u => u.Email.Equals(email) && u.Id != currentUserId);
+            var normalizedEmail = email.Trim().ToLower();
+            return await _context.Users.AnyAsync(u => u.Email.ToLower() == normalizedEmail && u.Id != currentUserId);
         }
         public async Task<bool> ExistUserWithPhoneNumber(string phoneNumber, Guid? currentUserId = null)
         {
             var phoneToSearch = new PhoneNumber(phoneNumber);
-            return await _context.Users.AnyAsync(u => u.PhoneNumber.Equals(phoneToSearch) && u.Id != currentUserId);
+            return await _context.Users.AnyAsync(u => u.PhoneNumber != null && u.PhoneNumber.Equals(phoneToSearch) && u.Id != currentUserId);
         }
         public async Task<bool> ExistUserByCpf(string cpf, Guid? currentUserId = null)
         {
             var cpfToSearch = new Cpf(cpf);
-            return await _context.Users.AnyAsync(u => u.CPF == cpfToSearch && u.Id != currentUserId);
+            return await _context.Users.AnyAsync(u => u.CPF != null && u.CPF.Equals(cpfToSearch) && u.Id != currentUserId);
         }
 
         public async Task<bool> IsActive(Guid id)
@@ -97,11 +102,19 @@ namespace WillianSuporte.Infrastructure.Repositories
             return user != null && user.IsActive;
         }
 
-        public async Task<User?> GetByResetTokenAsync(string token)
+        public async Task<User?> GetByTokenAsync(string token)
         {
             return await _context.Users
                 .Include(u => u.Tokens) 
                 .FirstOrDefaultAsync(u => u.Tokens.Any(t => t.Token == token));
+        }
+
+        public async Task InvalidateTokensAsync(Guid userId, UserTokenPurpose purpose)
+        {
+            var now = DateTime.UtcNow;
+            await _context.UserTokens
+                .Where(token => token.UserId == userId && token.Purpose == purpose && token.UsedAt == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.UsedAt, now));
         }
     }
 }

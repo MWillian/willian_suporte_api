@@ -10,12 +10,12 @@ namespace WillianSuporte.Domain.Entities
     {
         private User() { }
 
-        public User(string name, string email, string password, string phoneNumber, string cpf, int role, int accessLevel, Address address)
+        public User(string name, string email, string password, string? phoneNumber, string? cpf, int role, int accessLevel, Address? address)
         {
             Validate(name, email, password, phoneNumber, cpf, role, accessLevel, address);
             Id = Guid.NewGuid();
             Name = name;
-            Email = email;
+            Email = NormalizeEmail(email);
             PasswordHash = password;
         }
         public Guid Id { get; private set; }
@@ -26,19 +26,20 @@ namespace WillianSuporte.Domain.Entities
 
         public string PasswordHash { get; private set; } = string.Empty;
 
-        public PhoneNumber PhoneNumber { get; private set; }
+        public PhoneNumber? PhoneNumber { get; private set; }
 
-        public Cpf CPF { get; private set; }
+        public Cpf? CPF { get; private set; }
 
         public UserRoles Role { get; private set; } = UserRoles.Cliente;
 
         public AccessLevels AccessLevel { get; private set; }
 
         public bool IsActive { get; private set; } = true;
+        public bool IsEmailConfirmed { get; private set; }
         public ICollection<UserToken> Tokens { get; private set; } = [];
 
-        public Address Address { get; private set; }
-        public void Validate(string name, string email, string password, string phoneNumber, string cpf, int role, int accessLevel, Address address)
+        public Address? Address { get; private set; }
+        public void Validate(string name, string email, string password, string? phoneNumber, string? cpf, int role, int accessLevel, Address? address)
         {
             ValidateName(name);
             ValidateEmail(email);
@@ -46,12 +47,34 @@ namespace WillianSuporte.Domain.Entities
             ValidatePhoneNumber(phoneNumber);
             ValidateCpf(cpf);
             ValidateRole(role);
-            ValidateAddress(address);
+            Address = address;
             ValidateAccessLevel(accessLevel);
         }
         public UserToken GeneratePasswordResetToken(int expirationMinutes)
         {
-            var token = new UserToken(Id, expirationMinutes: 15);
+            var token = new UserToken(Id, UserTokenPurpose.PasswordReset, expirationMinutes);
+            Tokens.Add(token);
+            return token;
+        }
+
+        public UserToken GenerateEmailConfirmationToken()
+        {
+            var token = new UserToken(Id, UserTokenPurpose.EmailConfirmation, expirationMinutes: 1440);
+            Tokens.Add(token);
+            return token;
+        }
+
+        public UserToken GenerateEmailChangeToken(string email)
+        {
+            ValidateEmail(email);
+            var token = new UserToken(Id, UserTokenPurpose.EmailChange, expirationMinutes: 1440, pendingEmail: NormalizeEmail(email));
+            Tokens.Add(token);
+            return token;
+        }
+
+        public UserToken GeneratePasswordChangeToken(string passwordHash)
+        {
+            var token = new UserToken(Id, UserTokenPurpose.PasswordChange, expirationMinutes: 60, pendingPasswordHash: passwordHash);
             Tokens.Add(token);
             return token;
         }
@@ -83,13 +106,13 @@ namespace WillianSuporte.Domain.Entities
                 throw new DomainException(UserErrorMessages.EMPTY_PASSWORD);
             }
         }
-        private void ValidatePhoneNumber(string phoneNumber)
+        private void ValidatePhoneNumber(string? phoneNumber)
         {
-            PhoneNumber = new PhoneNumber(phoneNumber);
+            PhoneNumber = string.IsNullOrWhiteSpace(phoneNumber) ? null : new PhoneNumber(phoneNumber);
         }
-        private void ValidateCpf(string cpf)
+        private void ValidateCpf(string? cpf)
         {
-            CPF = new Cpf(cpf);
+            CPF = string.IsNullOrWhiteSpace(cpf) ? null : new Cpf(cpf);
         }
         private void ValidateRole(int role)
         {
@@ -100,16 +123,6 @@ namespace WillianSuporte.Domain.Entities
 
             Role = (UserRoles)role;
         }
-        private void ValidateAddress(Address address)
-        {
-            if (address is null)
-            {
-                throw new DomainException("Endereço é obrigatório.");
-            }
-
-            Address = address;
-        }
-
         private void ValidateAccessLevel(int accessLevel)
         {
             if (!Enum.IsDefined(typeof(AccessLevels), accessLevel))
@@ -141,16 +154,24 @@ namespace WillianSuporte.Domain.Entities
             }
             user.IsActive = true;
         }
-        public void UpdateUser(string name, string email, string phoneNumber, string cpf, int role, int accessLevel, Address address)
+        public void UpdateUser(string name, string? phoneNumber, string? cpf, Address? address)
         {
-            Validate(name, email, PasswordHash, phoneNumber, cpf, role, accessLevel, address);
+            ValidateName(name);
+            ValidatePhoneNumber(phoneNumber);
+            ValidateCpf(cpf);
             Name = name;
-            Email = email;
-            PhoneNumber = new PhoneNumber(phoneNumber);
-            CPF = new Cpf(cpf);
-            Role = (UserRoles)role;
             Address = address;
-            AccessLevel = (AccessLevels)accessLevel;
+        }
+
+        public void ConfirmEmail()
+        {
+            IsEmailConfirmed = true;
+        }
+
+        public void UpdateEmail(string email)
+        {
+            ValidateEmail(email);
+            Email = NormalizeEmail(email);
         }
         public void UpdatePassword(string newPasswordHash)
         {
@@ -160,5 +181,7 @@ namespace WillianSuporte.Domain.Entities
             }
             PasswordHash = newPasswordHash;
         }
+
+        private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
     }
 }

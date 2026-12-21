@@ -24,6 +24,7 @@ appsettings.Local.json
 # requisição
 
 *.http
+!WillianSuporteApi/WillianSuporte.Api/Auth.http
 
 #Logs
 

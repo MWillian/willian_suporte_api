@@ -32,30 +32,31 @@ namespace WillianSuporte.Infrastructure.Data
 
                 entity.Property(e => e.PhoneNumber)
                     .HasConversion(
-                        valueObject => valueObject.Number,
-                        value => new Domain.ValueObjects.PhoneNumber(value))
+                        valueObject => valueObject == null ? null : valueObject.Number,
+                        value => value == null ? null : new Domain.ValueObjects.PhoneNumber(value))
                     .HasMaxLength(11)
-                    .IsRequired();
+                    .IsRequired(false);
                 entity.HasIndex(e => e.PhoneNumber).IsUnique();
 
                 entity.Property(e => e.CPF)
                     .HasConversion(
-                        valueObject => valueObject.Number,
-                        value => new Domain.ValueObjects.Cpf(value))
+                        valueObject => valueObject == null ? null : valueObject.Number,
+                        value => value == null ? null : new Domain.ValueObjects.Cpf(value))
                     .HasMaxLength(11)
-                    .IsRequired();
+                    .IsRequired(false);
 
                 entity.OwnsOne(e => e.Address, address =>
                 {
-                    address.Property(a => a.Logradouro).HasColumnName("Logradouro").HasMaxLength(120).IsRequired();
-                    address.Property(a => a.Numero).HasColumnName("Numero").HasMaxLength(20).IsRequired();
-                    address.Property(a => a.Bairro).HasColumnName("Bairro").HasMaxLength(80).IsRequired();
-                    address.Property(a => a.Cidade).HasColumnName("Cidade").HasMaxLength(80).IsRequired();
-                    address.Property(a => a.Estado).HasColumnName("Estado").HasMaxLength(2).IsRequired();
-                    address.Property(a => a.Cep).HasColumnName("Cep").HasMaxLength(8).IsRequired();
+                    address.Property(a => a.Logradouro).HasColumnName("Logradouro").HasMaxLength(120).IsRequired(false);
+                    address.Property(a => a.Numero).HasColumnName("Numero").HasMaxLength(20).IsRequired(false);
+                    address.Property(a => a.Bairro).HasColumnName("Bairro").HasMaxLength(80).IsRequired(false);
+                    address.Property(a => a.Cidade).HasColumnName("Cidade").HasMaxLength(80).IsRequired(false);
+                    address.Property(a => a.Estado).HasColumnName("Estado").HasMaxLength(2).IsRequired(false);
+                    address.Property(a => a.Cep).HasColumnName("Cep").HasMaxLength(8).IsRequired(false);
                 });
 
-                entity.Navigation(e => e.Address).IsRequired();
+                entity.Navigation(e => e.Address).IsRequired(false);
+                entity.Property(e => e.IsEmailConfirmed).IsRequired();
             });
 
             modelBuilder.Entity<MaintenanceService>(entity =>
@@ -161,6 +162,9 @@ namespace WillianSuporte.Infrastructure.Data
                 entity.Property(e => e.Token).IsRequired().HasMaxLength(100);
                 entity.Property(e => e.ExpiresAt).IsRequired();
                 entity.Property(e => e.UsedAt).IsRequired(false);
+                entity.Property(e => e.Purpose).IsRequired().HasConversion<int>().HasDefaultValue(WillianSuporte.Domain.Enums.UserTokenPurpose.PasswordReset);
+                entity.Property(e => e.PendingEmail).HasMaxLength(40);
+                entity.Property(e => e.PendingPasswordHash).HasMaxLength(100);
                 entity.HasOne(e => e.User)
                     .WithMany(u => u.Tokens)
                     .HasForeignKey(e => e.UserId)

@@ -34,7 +34,7 @@ namespace WillianSuporte.Infrastructure.Communication
 
             await SendRawEmailAsync(
                 toEmail,
-                $"Nova Ordem de Serviço Disponível (OS: #{protocol}) - MW Soluções",
+                $"Nova Ordem de Serviço Disponível (OS: #{protocol}) - WillianSuporte",
                 htmlBody,
                 pdfAttachment,
                 fileName
@@ -54,7 +54,7 @@ namespace WillianSuporte.Infrastructure.Communication
 
             await SendRawEmailAsync(
                 toEmail,
-                $"Seu Recibo de Quitação (OS: #{protocol}) - MW Soluções",
+                $"Seu Recibo de Quitação (OS: #{protocol}) - WillianSuporte",
                 htmlBody,
                 pdfAttachment,
                 fileName
@@ -71,7 +71,7 @@ namespace WillianSuporte.Infrastructure.Communication
 
             string htmlBody = await _templateRenderer.RenderAsync("reset-password", replacements);
 
-            await SendRawEmailAsync(toEmail, "Recuperação de senha - MW Soluções", htmlBody);
+            await SendRawEmailAsync(toEmail, "Recuperação de senha - WillianSuporte", htmlBody);
         }
 
         public async Task SendWelcomeConfirmationAsync(string toEmail, string customerName, string confirmationLink)
@@ -84,13 +84,37 @@ namespace WillianSuporte.Infrastructure.Communication
 
             string htmlBody = await _templateRenderer.RenderAsync("confirm-account", replacements);
 
-            await SendRawEmailAsync(toEmail, "Confirme sua conta - MW Soluções", htmlBody);
+            await SendRawEmailAsync(toEmail, "Confirme sua conta - WillianSuporte", htmlBody);
+        }
+
+        public async Task SendEmailChangeConfirmationAsync(string toEmail, string customerName, string confirmationLink)
+        {
+            var replacements = new Dictionary<string, string>
+            {
+                { "CustomerName", customerName },
+                { "ConfirmationLink", confirmationLink }
+            };
+
+            string htmlBody = await _templateRenderer.RenderAsync("confirm-email-change", replacements);
+            await SendRawEmailAsync(toEmail, "Confirme seu novo e-mail - WillianSuporte", htmlBody);
+        }
+
+        public async Task SendPasswordChangeConfirmationAsync(string toEmail, string customerName, string confirmationLink)
+        {
+            var replacements = new Dictionary<string, string>
+            {
+                { "CustomerName", customerName },
+                { "ConfirmationLink", confirmationLink }
+            };
+
+            string htmlBody = await _templateRenderer.RenderAsync("confirm-password-change", replacements);
+            await SendRawEmailAsync(toEmail, "Confirme a alteração de senha - WillianSuporte", htmlBody);
         }
         private async Task SendRawEmailAsync(string to, string subject, string htmlBody, byte[]? pdfAttachment = null, string? fileName = null)
         {
             var message = new EmailMessage
             {
-                From = $"MW Soluções <{_fromEmail}>",
+                From = $"WillianSuporte <{_fromEmail}>",
                 To = to,
                 Subject = subject,
                 HtmlBody = htmlBody

@@ -1,6 +1,6 @@
-# MW Soluções API
+# WillianSuporte API
 
-API da plataforma MW Soluções, focada no gerenciamento de solicitações de serviço e na manutenção de um catálogo dinâmico de serviços para microcomputadores. Construída sob os princípios do Domain-Driven Design.
+API da plataforma WillianSuporte, focada no gerenciamento de solicitações de serviço e na manutenção de um catálogo dinâmico de serviços para microcomputadores. Construída sob os princípios do Domain-Driven Design.
 
 ## Visão do Produto
 

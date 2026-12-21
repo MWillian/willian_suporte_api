@@ -21,11 +21,11 @@ namespace WillianSuporte.Api.Controllers.Usuarios
         [EnableRateLimiting("auth")]
         [HttpPost]
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(typeof(ResponseRegisterUser), StatusCodes.Status201Created)]
+        [ProducesResponseType(typeof(ResponseRegisterUser), StatusCodes.Status202Accepted)]
         public async Task<IActionResult> Create([FromBody] RequestRegisterUser request)
         {
             var createdUser = await _userService.RegisterUser(request);
-            return Created(string.Empty, createdUser);
+            return Accepted(createdUser);
         }
         [Authorize]
         [HttpGet("me")]
