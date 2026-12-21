@@ -21,7 +21,7 @@ namespace WillianSuporte.Domain.ValueObjects
             Bairro = bairro;
             Cidade = cidade;
             Estado = estado;
-            Cep = cep;
+            Cep = ClearCep(cep);
         }
 
         private void Validate(string logradouro, string numero, string bairro, string cidade, string estado, string cep)

@@ -7,6 +7,7 @@ using WillianSuporte.Communication.Requests.Login;
 using WillianSuporte.Communication.Responses.Login;
 using WillianSuporte.Domain.Communication;
 using WillianSuporte.Domain.Entities;
+using WillianSuporte.Domain.Enums;
 using WillianSuporte.Domain.Repositories;
 using WillianSuporte.Domain.Security.Cryptography;
 using WillianSuporte.Domain.Security.Tokens;
@@ -43,10 +44,97 @@ namespace WillianSuporte.Application.Services
             {
                 return;
             }
+            await _userRepository.InvalidateTokensAsync(user.Id, UserTokenPurpose.PasswordReset);
             var tokenEntity = user.GeneratePasswordResetToken(15);
             await _userRepository.Update(user);
             string resetLink = $"{_frontendBaseUrl.TrimEnd('/')}/resetar-senha?token={Uri.EscapeDataString(tokenEntity.Token)}";
             await _emailService.SendPasswordResetAsync(user.Email, user.Name, resetLink);
+        }
+
+        public async Task ConfirmEmailAsync(string token)
+        {
+            var (user, tokenEntity) = await GetValidTokenAsync(token, UserTokenPurpose.EmailConfirmation);
+            user.ConfirmEmail();
+            tokenEntity.MarkAsUsed();
+            await _userRepository.Update(user);
+        }
+
+        public async Task ResendEmailConfirmationAsync(string email)
+        {
+            var user = await _userRepository.GetByEmail(email);
+            if (user is null || user.IsEmailConfirmed || !user.IsActive)
+            {
+                return;
+            }
+
+            await _userRepository.InvalidateTokensAsync(user.Id, UserTokenPurpose.EmailConfirmation);
+            var token = user.GenerateEmailConfirmationToken();
+            await _userRepository.Update(user);
+
+            var confirmationLink = $"{_frontendBaseUrl.TrimEnd('/')}/confirmar-email?token={Uri.EscapeDataString(token.Token)}";
+            await _emailService.SendWelcomeConfirmationAsync(user.Email, user.Name, confirmationLink);
+        }
+
+        public async Task RequestEmailChangeAsync(Guid userId, RequestChangeEmail request)
+        {
+            var user = await _userRepository.GetById(userId)
+                ?? throw new NotFoundException("Usuário não encontrado.");
+
+            if (!user.IsActive)
+            {
+                throw new UnprocessableEntityException("Usuário inativo.");
+            }
+
+            if (!_passwordEncrypter.Verify(request.CurrentPassword, user.PasswordHash))
+            {
+                throw new UnauthorizedException("Senha atual incorreta.");
+            }
+
+            var normalizedEmail = request.NewEmail.Trim();
+            if (string.Equals(normalizedEmail, user.Email, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new UnprocessableEntityException("O novo e-mail deve ser diferente do atual.");
+            }
+
+            if (await _userRepository.ExistUserWithEmail(normalizedEmail, user.Id))
+            {
+                throw new RequestConflictException("Email já cadastrado.");
+            }
+
+            await _userRepository.InvalidateTokensAsync(user.Id, UserTokenPurpose.EmailChange);
+            var token = user.GenerateEmailChangeToken(normalizedEmail);
+            await _userRepository.Update(user);
+
+            var confirmationLink = $"{_frontendBaseUrl.TrimEnd('/')}/confirmar-alteracao-email?token={Uri.EscapeDataString(token.Token)}";
+            await _emailService.SendEmailChangeConfirmationAsync(normalizedEmail, user.Name, confirmationLink);
+        }
+
+        public async Task ConfirmEmailChangeAsync(string token)
+        {
+            var (user, tokenEntity) = await GetValidTokenAsync(token, UserTokenPurpose.EmailChange);
+            var newEmail = tokenEntity.PendingEmail
+                ?? throw new UnprocessableEntityException("Solicitação de alteração de e-mail inválida.");
+
+            if (await _userRepository.ExistUserWithEmail(newEmail, user.Id))
+            {
+                throw new RequestConflictException("Email já cadastrado.");
+            }
+
+            user.UpdateEmail(newEmail);
+            tokenEntity.MarkAsUsed();
+            await _userRepository.Update(user);
+        }
+
+        public async Task ConfirmPasswordChangeAsync(string token)
+        {
+            var (user, tokenEntity) = await GetValidTokenAsync(token, UserTokenPurpose.PasswordChange);
+            var newPasswordHash = tokenEntity.PendingPasswordHash
+                ?? throw new UnprocessableEntityException("Solicitação de alteração de senha inválida.");
+
+            user.UpdatePassword(newPasswordHash);
+            tokenEntity.MarkAsUsed();
+            await _userRepository.Update(user);
+            await _refreshTokenRepository.RevokeAllByUserId(user.Id);
         }
 
         public async Task<ResponseLogin> LoginAsync(RequestLogin request)
@@ -71,6 +159,11 @@ namespace WillianSuporte.Application.Services
                 throw new InvalidLoginException("Usuário/Senha incorreta.");
             }
 
+            if (!user.IsEmailConfirmed)
+            {
+                throw new UnprocessableEntityException("Confirme seu e-mail antes de entrar.");
+            }
+
             var accessToken = _tokenGenerator.GenerateToken(user);
             var refreshTokenString = _tokenGenerator.GenerateRefreshToken();
             var refreshTokenEntity = new RefreshToken(refreshTokenString, DateTime.UtcNow.AddDays(7), user.Id);
@@ -92,7 +185,7 @@ namespace WillianSuporte.Application.Services
 
         public async Task ResetPasswordAsync(RequestResetPasswordDto request)
         {
-            var user = await _userRepository.GetByResetTokenAsync(request.Token);
+            var user = await _userRepository.GetByTokenAsync(request.Token);
 
             if (user == null)
             {
@@ -101,7 +194,7 @@ namespace WillianSuporte.Application.Services
 
             var tokenEntity = user.Tokens.FirstOrDefault(t => t.Token == request.Token);
 
-            if (tokenEntity == null || !tokenEntity.IsValid())
+            if (tokenEntity == null || tokenEntity.Purpose != UserTokenPurpose.PasswordReset || !tokenEntity.IsValid())
             {
                 throw new UnprocessableEntityException("O link de recuperação expirou ou já foi utilizado.");
             }
@@ -161,10 +254,26 @@ namespace WillianSuporte.Application.Services
                 throw new UnprocessableEntityException("A nova senha deve ser diferente da senha atual.");
 
             var newPasswordHash = _passwordEncrypter.Encrypt(request.NewPassword);
-            user.UpdatePassword(newPasswordHash);
+            await _userRepository.InvalidateTokensAsync(user.Id, UserTokenPurpose.PasswordChange);
+            var token = user.GeneratePasswordChangeToken(newPasswordHash);
             await _userRepository.Update(user);
-            await _refreshTokenRepository.RevokeAllByUserId(user.Id);
+
+            var confirmationLink = $"{_frontendBaseUrl.TrimEnd('/')}/confirmar-alteracao-senha?token={Uri.EscapeDataString(token.Token)}";
+            await _emailService.SendPasswordChangeConfirmationAsync(user.Email, user.Name, confirmationLink);
         }
 
+        private async Task<(User User, UserToken Token)> GetValidTokenAsync(string token, UserTokenPurpose purpose)
+        {
+            var user = await _userRepository.GetByTokenAsync(token)
+                ?? throw new NotFoundException("Token inválido ou inexistente.");
+
+            var tokenEntity = user.Tokens.FirstOrDefault(item => item.Token == token);
+            if (tokenEntity is null || tokenEntity.Purpose != purpose || !tokenEntity.IsValid())
+            {
+                throw new UnprocessableEntityException("O link expirou, já foi utilizado ou não corresponde a esta operação.");
+            }
+
+            return (user, tokenEntity);
+        }
     }
 }

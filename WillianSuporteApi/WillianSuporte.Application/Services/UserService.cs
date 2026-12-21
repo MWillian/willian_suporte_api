@@ -2,12 +2,12 @@ using WillianSuporte.Application.Interfaces;
 using WillianSuporte.Application.Mappers;
 using WillianSuporte.Communication.Requests.User;
 using WillianSuporte.Communication.Responses.User;
+using Microsoft.Extensions.Configuration;
 using WillianSuporte.Domain.CepValidation;
 using WillianSuporte.Domain.Communication;
 using WillianSuporte.Domain.Entities;
 using WillianSuporte.Domain.Repositories;
 using WillianSuporte.Domain.Security.Cryptography;
-using WillianSuporte.Domain.Security.Tokens;
 using WillianSuporte.Domain.ValueObjects;
 using WillianSuporte.Exception.ExceptionBase;
 using WillianSuporte.Exception.ResouceErrors.UseCaseErrorMessages;
@@ -20,41 +20,40 @@ namespace WillianSuporte.Application.Services
     public class UserService : IUserService
     {
         private readonly IUserRepository _userRepository;
-        private readonly IRefreshTokenRepository _refreshTokenRepository;
         private readonly IPasswordEncrypter _passwordEncrypter;
         private readonly ICepValidator _cepValidator;
-        private readonly ITokenGenerator _tokenGenerator;
         private readonly IEmailService _emailService;
+        private readonly string _frontendBaseUrl;
 
-        public UserService(IUserRepository userRepository, IPasswordEncrypter passwordEncrypter, ICepValidator cepValidator, ITokenGenerator tokenGenerator, IRefreshTokenRepository refreshTokenRepository, IEmailService emailService)
+        public UserService(IUserRepository userRepository, IPasswordEncrypter passwordEncrypter, ICepValidator cepValidator, IEmailService emailService, IConfiguration configuration)
         {
             _userRepository = userRepository;
             _passwordEncrypter = passwordEncrypter;
             _cepValidator = cepValidator;
-            _tokenGenerator = tokenGenerator;
-            _refreshTokenRepository = refreshTokenRepository;
             _emailService = emailService;
+            _frontendBaseUrl = configuration["Frontend:BaseUrl"]
+                ?? throw new InvalidOperationException("A configuração Frontend:BaseUrl é obrigatória.");
         }
 
         //Main methods
         public async Task<ResponseRegisterUser> RegisterUser(RequestRegisterUser request)
         {
             await ValidateExistingUser(request);
-            await ValidateCep(request.Cep);
+            if (!string.IsNullOrWhiteSpace(request.Cep))
+            {
+                await ValidateCep(request.Cep);
+            }
             var passwordHash = _passwordEncrypter.Encrypt(request.Password);
 
             var user = UserMapper.ToUser(request, passwordHash);
+            var confirmationToken = user.GenerateEmailConfirmationToken();
 
             await _userRepository.Add(user);
 
-            string placeholderConfirmationLink = "https://example.com/confirm?token=some-token";
-            await _emailService.SendWelcomeConfirmationAsync(user.Email, user.Name, placeholderConfirmationLink);
-            var accessToken = _tokenGenerator.GenerateToken(user);
-            var refreshTokenString = _tokenGenerator.GenerateRefreshToken();
-            var refreshTokenEntity = new RefreshToken(refreshTokenString, DateTime.UtcNow.AddDays(7), user.Id);
-            await _refreshTokenRepository.Add(refreshTokenEntity);
+            var confirmationLink = $"{_frontendBaseUrl.TrimEnd('/')}/confirmar-email?token={Uri.EscapeDataString(confirmationToken.Token)}";
+            await _emailService.SendWelcomeConfirmationAsync(user.Email, user.Name, confirmationLink);
 
-            return UserMapper.ToResponseRegisterUser(user, accessToken, refreshTokenString);
+            return UserMapper.ToResponseRegisterUser(user);
         }
 
         public async Task<ResponseUpdateUser> UpdateUser(Guid id, RequestUpdateUser request)
@@ -62,8 +61,11 @@ namespace WillianSuporte.Application.Services
             var user = await _userRepository.GetById(id);
             if (user is null) throw new NotFoundException("Usuário não encontrado.");
 
-            await ValidateExistingUser(request, id);
-            await ValidateCep(request.Cep);
+            await ValidateUniqueProfileData(request, id);
+            if (!string.IsNullOrWhiteSpace(request.Cep))
+            {
+                await ValidateCep(request.Cep);
+            }
             ValidateId(user.Id);
 
             UpdateUserFields(user, request);
@@ -101,17 +103,39 @@ namespace WillianSuporte.Application.Services
         // Helper Methods
         private void UpdateUserFields(Domain.Entities.User user, RequestUpdateUser request)
         {
-            var address = new Address(request.Logradouro, request.Numero, request.Bairro, request.Cidade, request.Estado, request.Cep);
-            user.UpdateUser(request.Name, request.Email, request.PhoneNumber, request.Cpf, 0, 0, address);
+            Address? address = null;
+            if (!string.IsNullOrWhiteSpace(request.Logradouro))
+            {
+                address = new Address(
+                    request.Logradouro,
+                    request.Numero!,
+                    request.Bairro!,
+                    request.Cidade!,
+                    request.Estado!,
+                    request.Cep!);
+            }
+            user.UpdateUser(request.Name, request.PhoneNumber, request.Cpf, address);
         }
 
         private async Task ValidateExistingUser(IUniqueUserData request, Guid? currentUserId = null)
         {
             if (await _userRepository.ExistUserWithEmail(request.Email, currentUserId))
                 throw new RequestConflictException("Email já cadastrado.");
-            if (await _userRepository.ExistUserWithPhoneNumber(new PhoneNumber(request.PhoneNumber).Number, currentUserId))
+            if (!string.IsNullOrWhiteSpace(request.PhoneNumber)
+                && await _userRepository.ExistUserWithPhoneNumber(new PhoneNumber(request.PhoneNumber).Number, currentUserId))
                 throw new RequestConflictException("Telefone já cadastrado.");
-            if (await _userRepository.ExistUserByCpf(new Cpf(request.Cpf).Number, currentUserId))
+            if (!string.IsNullOrWhiteSpace(request.Cpf)
+                && await _userRepository.ExistUserByCpf(new Cpf(request.Cpf).Number, currentUserId))
+                throw new RequestConflictException("CPF já cadastrado.");
+        }
+
+        private async Task ValidateUniqueProfileData(RequestUpdateUser request, Guid currentUserId)
+        {
+            if (!string.IsNullOrWhiteSpace(request.PhoneNumber)
+                && await _userRepository.ExistUserWithPhoneNumber(new PhoneNumber(request.PhoneNumber).Number, currentUserId))
+                throw new RequestConflictException("Telefone já cadastrado.");
+            if (!string.IsNullOrWhiteSpace(request.Cpf)
+                && await _userRepository.ExistUserByCpf(new Cpf(request.Cpf).Number, currentUserId))
                 throw new RequestConflictException("CPF já cadastrado.");
         }
         private async Task ValidateCep(string cep)

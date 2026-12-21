@@ -30,11 +30,59 @@ namespace WillianSuporte.Api.Controllers.Auth
         }
 
         [EnableRateLimiting("auth")]
+        [HttpPost("confirm-email")]
+        [AllowAnonymous]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status422UnprocessableEntity)]
+        public async Task<IActionResult> ConfirmEmail([FromBody] RequestConfirmToken request)
+        {
+            await _authService.ConfirmEmailAsync(request.Token);
+            return NoContent();
+        }
+
+        [EnableRateLimiting("auth")]
+        [HttpPost("resend-confirmation")]
+        [AllowAnonymous]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<IActionResult> ResendEmailConfirmation([FromBody] RequestResendEmailConfirmation request)
+        {
+            await _authService.ResendEmailConfirmationAsync(request.Email);
+            return Ok(new { Message = "Se houver uma conta pendente para esse e-mail, enviaremos um novo link de confirmação." });
+        }
+
+        [EnableRateLimiting("auth")]
+        [HttpPost("confirm-email-change")]
+        [AllowAnonymous]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status422UnprocessableEntity)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> ConfirmEmailChange([FromBody] RequestConfirmToken request)
+        {
+            await _authService.ConfirmEmailChangeAsync(request.Token);
+            return NoContent();
+        }
+
+        [EnableRateLimiting("auth")]
+        [HttpPost("confirm-password-change")]
+        [AllowAnonymous]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status422UnprocessableEntity)]
+        public async Task<IActionResult> ConfirmPasswordChange([FromBody] RequestConfirmToken request)
+        {
+            await _authService.ConfirmPasswordChangeAsync(request.Token);
+            return NoContent();
+        }
+
+        [EnableRateLimiting("auth")]
         [HttpPost("login")]
         [AllowAnonymous]
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status422UnprocessableEntity)]
         public async Task<IActionResult> Login([FromBody] RequestLogin request)
         {
             var response = await _authService.LoginAsync(request);
@@ -101,7 +149,7 @@ namespace WillianSuporte.Api.Controllers.Auth
         [EnableRateLimiting("auth")]
         [HttpPut("update-password/me")]
         [Authorize]
-        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status202Accepted)]
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> UpdatePassword([FromBody] RequestUpdatePassword request)
@@ -109,7 +157,21 @@ namespace WillianSuporte.Api.Controllers.Auth
             var userId = GetUserId();
             await _authService.UpdatePasswordMeAsync(userId, request);
 
-            return NoContent();
+            return Accepted(new { Message = "Enviamos um link de confirmação para o e-mail cadastrado." });
+        }
+
+        [EnableRateLimiting("auth")]
+        [HttpPut("update-email/me")]
+        [Authorize]
+        [ProducesResponseType(StatusCodes.Status202Accepted)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status409Conflict)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status422UnprocessableEntity)]
+        public async Task<IActionResult> UpdateEmail([FromBody] RequestChangeEmail request)
+        {
+            var userId = GetUserId();
+            await _authService.RequestEmailChangeAsync(userId, request);
+            return Accepted(new { Message = "Enviamos um link de confirmação para o novo e-mail." });
         }
         private string? GetCookieToken()
         {

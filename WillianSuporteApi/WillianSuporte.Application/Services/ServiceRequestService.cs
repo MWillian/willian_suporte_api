@@ -49,6 +49,13 @@ namespace WillianSuporte.Application.Services
 
         public async Task<ResponseCreateServiceRequest> CreateServiceRequest(RequestCreateServiceRequest request, Guid userId)
         {
+            var user = await _userRepository.GetById(userId)
+                ?? throw new NotFoundException("Usuário não encontrado.");
+            if (user.CPF is null)
+            {
+                throw new ErrorOnValidationException("Informe seu CPF no cadastro antes de criar uma solicitação de serviço.");
+            }
+
             const int maxAttempts = 5;
             for (var attempt = 0; attempt < maxAttempts; attempt++)
             {

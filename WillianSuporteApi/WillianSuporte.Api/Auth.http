@@ -1,0 +1,77 @@
+@baseUrl = http://localhost:5113
+@accessToken = REPLACE_WITH_JWT
+@emailConfirmationToken = REPLACE_WITH_EMAIL_TOKEN
+@emailChangeToken = REPLACE_WITH_EMAIL_CHANGE_TOKEN
+@passwordChangeToken = REPLACE_WITH_PASSWORD_CHANGE_TOKEN
+
+### Register a client account; the response must not contain access tokens.
+POST {{baseUrl}}/api/User
+Content-Type: application/json
+
+{
+  "name": "Cliente de Teste",
+  "email": "cliente@example.com",
+  "password": "SenhaForte123"
+}
+
+### Confirm the account using the token emailed to the address.
+POST {{baseUrl}}/api/Auth/confirm-email
+Content-Type: application/json
+
+{
+  "token": "{{emailConfirmationToken}}"
+}
+
+### Request a generic confirmation resend.
+POST {{baseUrl}}/api/Auth/resend-confirmation
+Content-Type: application/json
+
+{
+  "email": "cliente@example.com"
+}
+
+### Login is allowed only after email confirmation.
+POST {{baseUrl}}/api/Auth/login
+Content-Type: application/json
+
+{
+  "email": "cliente@example.com",
+  "password": "SenhaForte123"
+}
+
+### Request an email change; confirmation is delivered to the new address.
+PUT {{baseUrl}}/api/Auth/update-email/me
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "newEmail": "cliente.novo@example.com",
+  "currentPassword": "SenhaForte123"
+}
+
+### Confirm the new email using the token sent to it.
+POST {{baseUrl}}/api/Auth/confirm-email-change
+Content-Type: application/json
+
+{
+  "token": "{{emailChangeToken}}"
+}
+
+### Request a password change; the password stays unchanged until confirmation.
+PUT {{baseUrl}}/api/Auth/update-password/me
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "SenhaForte123",
+  "newPassword": "NovaSenhaForte123",
+  "confirmNewPassword": "NovaSenhaForte123"
+}
+
+### Confirm the password change using the token sent to the account email.
+POST {{baseUrl}}/api/Auth/confirm-password-change
+Content-Type: application/json
+
+{
+  "token": "{{passwordChangeToken}}"
+}

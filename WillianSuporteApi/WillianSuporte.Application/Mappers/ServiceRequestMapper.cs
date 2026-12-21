@@ -118,10 +118,10 @@ namespace WillianSuporte.Application.Mappers
                 TechnicalDiagnosis = serviceRequestResponse.TechnicalDiagnosis,
                 AcceptedAt = serviceRequestResponse.AcceptedAt,
                 PartsCost = serviceRequestResponse.PartsCost,
-                CustomerCpf = user.CPF,
+                CustomerCpf = user.CPF?.Number ?? string.Empty,
                 CustomerEmail = user.Email,
                 CustomerName = user.Name,
-                CustomerPhone = user.PhoneNumber,
+                CustomerPhone = user.PhoneNumber?.Number ?? string.Empty,
                 Services = ToMaintenanceServiceItemDtoList(maintenanceServices),
                 Status = serviceRequestResponse.Status
             };
@@ -150,7 +150,7 @@ namespace WillianSuporte.Application.Mappers
                 Equipment = serviceRequestResponse.EquipmentType,
                 BrandModel = serviceRequestResponse.BrandModel,
                 PartsCost = serviceRequestResponse.PartsCost,
-                CustomerCpf = user.CPF,
+                CustomerCpf = user.CPF?.Number ?? string.Empty,
                 CustomerName = user.Name,
                 Services = ToMaintenanceServiceItemDtoList(maintenanceServices), 
                 TotalAmount = totalAmount,
