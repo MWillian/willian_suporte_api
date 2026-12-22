@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 using WillianSuporte.Application.Services;
+using WillianSuporte.Communication.Requests.Auth;
 using WillianSuporte.Communication.Requests.Login;
 using WillianSuporte.Domain.Communication;
 using WillianSuporte.Domain.Entities;
@@ -136,6 +137,52 @@ public class AuthFlowTests
 
         Assert.False(user.IsEmailConfirmed);
         _userRepository.Verify(repository => repository.Update(It.IsAny<User>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ResetPassword_RevokesAllRefreshTokens()
+    {
+        var user = CreateUser(emailConfirmed: true);
+        var resetToken = user.GeneratePasswordResetToken(15);
+        _userRepository
+            .Setup(repository => repository.GetByTokenAsync(resetToken.Token))
+            .ReturnsAsync(user);
+        _userRepository.Setup(repository => repository.Update(user)).Returns(Task.CompletedTask);
+        _passwordEncrypter.Setup(encrypter => encrypter.Encrypt("NovaSenhaSegura123")).Returns("new-password-hash");
+
+        await CreateService().ResetPasswordAsync(new RequestResetPasswordDto
+        {
+            Token = resetToken.Token,
+            NewPassword = "NovaSenhaSegura123"
+        });
+
+        Assert.False(resetToken.IsValid());
+        _refreshTokenRepository.Verify(
+            repository => repository.RevokeAllByUserId(user.Id),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task TokenRefresh_InactiveUserRevokesSessionsAndIsRejected()
+    {
+        var user = CreateUser(emailConfirmed: true);
+        user.Deactivate(user);
+        var refreshToken = new RefreshToken("refresh-token", DateTime.UtcNow.AddDays(1), user.Id);
+        typeof(RefreshToken).GetProperty(nameof(RefreshToken.User))!.SetValue(refreshToken, user);
+        _refreshTokenRepository
+            .Setup(repository => repository.GetByTokenWithUser(refreshToken.Token))
+            .ReturnsAsync(refreshToken);
+
+        await Assert.ThrowsAsync<UnauthorizedException>(
+            () => CreateService().TokenRefresh(refreshToken.Token));
+
+        _refreshTokenRepository.Verify(
+            repository => repository.RevokeAllByUserId(user.Id),
+            Times.Once);
+        _refreshTokenRepository.Verify(
+            repository => repository.Update(It.IsAny<RefreshToken>()),
+            Times.Never);
+        _tokenGenerator.Verify(generator => generator.GenerateToken(It.IsAny<User>()), Times.Never);
     }
 
     private AuthService CreateService()

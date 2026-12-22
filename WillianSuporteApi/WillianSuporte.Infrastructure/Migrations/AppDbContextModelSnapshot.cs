@@ -60,6 +60,43 @@ namespace WillianSuporte.Infrastructure.Migrations
                     b.ToTable("MaintenanceServices", (string)null);
                 });
 
+            modelBuilder.Entity("WillianSuporte.Domain.Entities.MaintenanceServiceAuditLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("AfterValues")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("BeforeValues")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ChangedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("MaintenanceServiceId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaintenanceServiceId", "ChangedAt");
+
+                    b.ToTable("MaintenanceServiceAuditLogs", (string)null);
+                });
+
             modelBuilder.Entity("WillianSuporte.Domain.Entities.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -131,6 +168,9 @@ namespace WillianSuporte.Infrastructure.Migrations
                     b.Property<int>("PaymentMethod")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("PaymentStatusRecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Protocol")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -141,6 +181,11 @@ namespace WillianSuporte.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.Property<bool>("RequiresDownPayment")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("RequiresPickup")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
@@ -208,6 +253,14 @@ namespace WillianSuporte.Infrastructure.Migrations
 
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
+
+                    b.Property<int>("ServiceCategory")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ServiceName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
                     b.Property<decimal>("UnitPrice")
                         .HasPrecision(10, 2)
@@ -336,6 +389,51 @@ namespace WillianSuporte.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.OwnsOne("WillianSuporte.Domain.ValueObjects.Address", "PickupAddress", b1 =>
+                        {
+                            b1.Property<Guid>("ServiceRequestId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Bairro")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)")
+                                .HasColumnName("PickupBairro");
+
+                            b1.Property<string>("Cep")
+                                .HasMaxLength(8)
+                                .HasColumnType("character varying(8)")
+                                .HasColumnName("PickupCep");
+
+                            b1.Property<string>("Cidade")
+                                .HasMaxLength(80)
+                                .HasColumnType("character varying(80)")
+                                .HasColumnName("PickupCidade");
+
+                            b1.Property<string>("Estado")
+                                .HasMaxLength(2)
+                                .HasColumnType("character varying(2)")
+                                .HasColumnName("PickupEstado");
+
+                            b1.Property<string>("Logradouro")
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasColumnName("PickupLogradouro");
+
+                            b1.Property<string>("Numero")
+                                .HasMaxLength(20)
+                                .HasColumnType("character varying(20)")
+                                .HasColumnName("PickupNumero");
+
+                            b1.HasKey("ServiceRequestId");
+
+                            b1.ToTable("ServiceRequests", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("ServiceRequestId");
+                        });
+
+                    b.Navigation("PickupAddress");
+
                     b.Navigation("Technician");
 
                     b.Navigation("User");
@@ -410,7 +508,7 @@ namespace WillianSuporte.Infrastructure.Migrations
 
                             b1.HasKey("UserId");
 
-                            b1.ToTable("Users");
+                            b1.ToTable("Users", (string)null);
 
                             b1.WithOwner()
                                 .HasForeignKey("UserId");

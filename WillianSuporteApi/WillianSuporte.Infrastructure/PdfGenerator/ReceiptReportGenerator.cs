@@ -31,13 +31,13 @@ namespace WillianSuporte.Infrastructure.PdfGenerator
             container.Column(column =>
             {
                 column.Item().Border(1).BorderColor(Colors.Black).Background(Colors.Grey.Lighten3).Padding(8).AlignCenter()
-                    .Text("WILLIANSUPORTE - RECIBO DE QUITAÇÃO E TERMO DE GARANTIA")
+                    .Text("WILLIANSUPORTE - RECIBO DE PAGAMENTO")
                     .FontSize(12).Bold();
 
                 column.Item().BorderLeft(1).BorderRight(1).BorderBottom(1).BorderColor(Colors.Black).Padding(5).Row(row =>
                 {
                     row.RelativeItem().Text($"Protocolo OS: #{receipt.Protocol ?? "N/A"}").SemiBold();
-                    row.RelativeItem().AlignRight().Text($"Data de Finalização: {receipt.FinishedAt:dd/MM/yyyy HH:mm}");
+                    row.RelativeItem().AlignRight().Text($"Data do Pagamento: {receipt.PaymentDate:dd/MM/yyyy HH:mm}");
                 });
 
                 column.Item().BorderLeft(1).BorderRight(1).BorderBottom(1).BorderColor(Colors.Black).Padding(5).Row(row =>
@@ -56,7 +56,7 @@ namespace WillianSuporte.Infrastructure.PdfGenerator
 
                 column.Item().BorderLeft(1).BorderRight(1).BorderBottom(1).BorderColor(Colors.Black).Padding(5).Column(c =>
                 {
-                    c.Item().Text("2. EQUIPAMENTO E SERVIÇOS EXECUTADOS").Bold();
+                    c.Item().Text("2. EQUIPAMENTO E SERVIÇOS").Bold();
                     c.Item().PaddingTop(2).Text($"Equipamento: {receipt.Equipment} - {receipt.BrandModel}");
 
                     c.Item().PaddingTop(4).Table(table =>
@@ -69,8 +69,8 @@ namespace WillianSuporte.Infrastructure.PdfGenerator
 
                         foreach (var servico in receipt.Services)
                         {
-                            table.Cell().Text($"- {servico.Name}");
-                            table.Cell().AlignRight().Text(servico.Price.ToString("C"));
+                            table.Cell().Text($"- {servico.Name} (x{servico.Quantity})");
+                            table.Cell().AlignRight().Text((servico.Price * servico.Quantity).ToString("C"));
                         }
 
                         if (receipt.PartsCost > 0)
@@ -90,19 +90,9 @@ namespace WillianSuporte.Infrastructure.PdfGenerator
                     });
                 });
 
-                column.Item().BorderLeft(1).BorderRight(1).BorderBottom(1).BorderColor(Colors.Black).Padding(5).Column(c =>
-                {
-                    c.Item().Text("4. TERMO DE GARANTIA E DECLARAÇÃO DE RECEBIMENTO").Bold();
-
-                    c.Item().PaddingTop(4).Text(t =>
-                    {
-                        t.Span("Fica assegurada a garantia legal de 90 (noventa) dias sobre os serviços de mão de obra e peças substituídas descritos neste documento, a contar da data de retirada. ").FontSize(9);
-                        t.Span($"A garantia é válida até: {receipt.WarrantyEndDate:dd/MM/yyyy}.").Bold().FontSize(9);
-                    });
-
-                    c.Item().PaddingTop(4).Text("Declaro que retirei o equipamento acima citado devidamente consertado, testado e em perfeito funcionamento, estando de acordo com os serviços executados e dando plena quitação aos valores cobrados, previamente autorizados na plataforma eletrônica.")
-                        .FontSize(9).Italic();
-                });
+                column.Item().BorderLeft(1).BorderRight(1).BorderBottom(1).BorderColor(Colors.Black).Padding(5)
+                    .Text("Este documento confirma o pagamento dos valores discriminados nesta ordem de serviço.")
+                    .FontSize(9);
                 column.Item().PaddingTop(40).Row(row =>
                 {
                     row.RelativeItem().AlignCenter().Column(c =>

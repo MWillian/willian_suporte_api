@@ -82,7 +82,7 @@ namespace WillianSuporte.Domain.Entities
         // Validate Methods
         private void ValidateName(string name)
         {
-            if (string.IsNullOrWhiteSpace(name) || name.Length < 2)
+            if (string.IsNullOrWhiteSpace(name) || name.Trim().Length < 10)
             {
                 throw new DomainException(UserErrorMessages.EMPTY_USERNAME);
             }

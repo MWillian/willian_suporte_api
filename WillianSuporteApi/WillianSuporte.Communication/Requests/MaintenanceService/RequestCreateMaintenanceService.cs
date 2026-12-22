@@ -7,7 +7,7 @@ namespace WillianSuporte.Communication.Requests.MaintenanceService
     public class RequestCreateMaintenanceService : IUniqueMaintenanceServiceData
     {
         [Required(ErrorMessage = "Nome do serviço está vazio.")]
-        [StringLength(50, MinimumLength = 7, ErrorMessage = "O nome do serviço deve ter entre 10 e 50 caracteres.")]
+        [StringLength(50, MinimumLength = 10, ErrorMessage = "O nome do serviço deve ter entre 10 e 50 caracteres.")]
         public string Name { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Descrição do serviço está vazia.")]

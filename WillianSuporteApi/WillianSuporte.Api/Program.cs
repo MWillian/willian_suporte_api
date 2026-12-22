@@ -7,6 +7,7 @@ using WillianSuporte.Domain.Enums;
 using WillianSuporte.Infrastructure;
 using QuestPDF.Infrastructure;
 using Serilog;
+using System.Security.Claims;
 using System.Data.Common;
 using System.Net;
 using System.Text;
@@ -142,6 +143,22 @@ try
 
             options.Events = new JwtBearerEvents
             {
+                OnTokenValidated = async context =>
+                {
+                    var userIdValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                    if (!Guid.TryParse(userIdValue, out var userId))
+                    {
+                        context.Fail("Token sem identificador de usuário válido.");
+                        return;
+                    }
+
+                    var userRepository = context.HttpContext.RequestServices
+                        .GetRequiredService<WillianSuporte.Domain.Repositories.IUserRepository>();
+                    if (!await userRepository.IsActive(userId))
+                    {
+                        context.Fail("Usuário inativo.");
+                    }
+                },
                 OnAuthenticationFailed = context =>
                 {
                     var logger = context.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
@@ -154,8 +171,14 @@ try
     builder.Services.AddAuthorizationBuilder()
         .AddPolicy("AdminAccess", policy =>
         policy.RequireClaim("access_level", AccessLevels.Admin.ToString()))
+        .AddPolicy("Client", policy =>
+        policy.RequireRole(UserRoles.Cliente.ToString()))
         .AddPolicy("Technician", policy =>
-        policy.RequireRole("role", UserRoles.Técnico.ToString()));
+        policy.RequireRole("role", UserRoles.Técnico.ToString()))
+        .AddPolicy("TechnicianOrAdmin", policy =>
+        policy.RequireAssertion(context =>
+            context.User.IsInRole(UserRoles.Técnico.ToString())
+            || context.User.HasClaim("access_level", AccessLevels.Admin.ToString())));
 
     builder.Services.AddHostedService<TokenCleanupWorker>();
 

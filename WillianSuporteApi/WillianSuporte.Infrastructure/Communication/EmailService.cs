@@ -54,7 +54,7 @@ namespace WillianSuporte.Infrastructure.Communication
 
             await SendRawEmailAsync(
                 toEmail,
-                $"Seu Recibo de Quitação (OS: #{protocol}) - WillianSuporte",
+                $"Seu Recibo de Pagamento (OS: #{protocol}) - WillianSuporte",
                 htmlBody,
                 pdfAttachment,
                 fileName

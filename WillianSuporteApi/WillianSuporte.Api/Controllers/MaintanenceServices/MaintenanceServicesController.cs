@@ -24,8 +24,8 @@ namespace WillianSuporte.Api.Controllers.MaintanenceServices
         [ProducesResponseType(typeof(PagedResult<ResponseGetMaintenanceService>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetMaintenanceServices([FromQuery] MaintenanceServiceFilters filters)
         {
-            bool isTechnician = User.IsInRole("Técnico");
-            var response = await _maintenanceService.GetMaintenanceServices(filters, isTechnician);
+            bool isStaff = User.IsInRole("Técnico") || User.HasClaim("access_level", "Admin");
+            var response = await _maintenanceService.GetMaintenanceServices(filters, isStaff);
             return Ok(response);
         }
 
@@ -36,8 +36,8 @@ namespace WillianSuporte.Api.Controllers.MaintanenceServices
         [ProducesResponseType(typeof(ResponseGetMaintenanceService), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetMaintenanceServiceById([FromRoute] int id)
         {
-            bool isTechnician = User.IsInRole("Técnico");
-            var response = await _maintenanceService.GetMaintenanceServiceById(id, isTechnician);
+            bool isStaff = User.IsInRole("Técnico") || User.HasClaim("access_level", "Admin");
+            var response = await _maintenanceService.GetMaintenanceServiceById(id, isStaff);
             return Ok(response);
 
         }
@@ -49,7 +49,7 @@ namespace WillianSuporte.Api.Controllers.MaintanenceServices
         [ProducesResponseType(typeof(ResponseCreateMaintenanceService), StatusCodes.Status201Created)]
         public async Task<IActionResult> CreateMaintenanceService([FromBody] RequestCreateMaintenanceService request)
         {
-            var response = await _maintenanceService.CreateMaintenanceService(request);
+            var response = await _maintenanceService.CreateMaintenanceService(request, GetUserId());
             return Created(string.Empty, response);
         }
 
@@ -61,12 +61,12 @@ namespace WillianSuporte.Api.Controllers.MaintanenceServices
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         public async Task<IActionResult> DeleteMaintenanceService([FromRoute] int id)
         {
-            await _maintenanceService.DeleteMaintenanceService(id);
+            await _maintenanceService.DeleteMaintenanceService(id, GetUserId());
             return NoContent();
         }
 
         [HttpPut("{id:int}")]
-        [Authorize(Policy = "Technician")]
+        [Authorize(Policy = "TechnicianOrAdmin")]
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status403Forbidden)]
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status404NotFound)]
@@ -74,7 +74,7 @@ namespace WillianSuporte.Api.Controllers.MaintanenceServices
         [ProducesResponseType(typeof(ResponseUpdateMaintenanceService), StatusCodes.Status200OK)]
         public async Task<IActionResult> UpdateMaintenanceService([FromRoute] int id, [FromBody] RequestUpdateMaintenanceService request)
         {
-            var response = await _maintenanceService.UpdateMaintenanceService(id, request);
+            var response = await _maintenanceService.UpdateMaintenanceService(id, request, GetUserId());
             return Ok(response);
         }
 
@@ -87,7 +87,7 @@ namespace WillianSuporte.Api.Controllers.MaintanenceServices
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         public async Task<IActionResult> DeactivateMaintenanceService([FromRoute] int id)
         {
-            await _maintenanceService.DeactivateMaintenanceService(id);
+            await _maintenanceService.DeactivateMaintenanceService(id, GetUserId());
             return NoContent();
         }
 
@@ -100,7 +100,7 @@ namespace WillianSuporte.Api.Controllers.MaintanenceServices
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         public async Task<IActionResult> ReactivateMaintenanceService([FromRoute] int id)
         {
-            await _maintenanceService.Reactivate(id);
+            await _maintenanceService.Reactivate(id, GetUserId());
             return NoContent();
         }
     }

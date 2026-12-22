@@ -205,6 +205,7 @@ namespace WillianSuporte.Application.Services
             tokenEntity.MarkAsUsed();
 
             await _userRepository.Update(user);
+            await _refreshTokenRepository.RevokeAllByUserId(user.Id);
         }
 
         public async Task<ResponseLogin> TokenRefresh(string cookieToken)
@@ -223,10 +224,16 @@ namespace WillianSuporte.Application.Services
                 throw new UnauthorizedException("Sessão expirada. Faça login novamente.");
             }
 
+            var user = refreshToken.User;
+            if (!user.IsActive)
+            {
+                await _refreshTokenRepository.RevokeAllByUserId(user.Id);
+                throw new UnauthorizedException("Usuário inativo. Entre em contato com o administrador do sistema.");
+            }
+
             refreshToken.Revoke();
             await _refreshTokenRepository.Update(refreshToken);
 
-            var user = refreshToken.User;
             var newAccessToken = _tokenGenerator.GenerateToken(user);
             var newRefreshTokenString = _tokenGenerator.GenerateRefreshToken();
 
