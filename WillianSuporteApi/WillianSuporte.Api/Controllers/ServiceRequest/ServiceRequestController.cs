@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WillianSuporte.Application.Interfaces;
+using WillianSuporte.Communication.Requests.Payment;
 using WillianSuporte.Communication.Requests.ServiceRequest;
 using WillianSuporte.Communication.Responses;
 using WillianSuporte.Communication.Responses.ServiceRequest;
@@ -19,7 +20,7 @@ namespace WillianSuporte.Api.Controllers.ServiceRequest
         }
 
         [HttpPost]
-        [Authorize]
+        [Authorize(Policy = "Client")]
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status403Forbidden)]
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status422UnprocessableEntity)]
@@ -40,7 +41,11 @@ namespace WillianSuporte.Api.Controllers.ServiceRequest
         public async Task<IActionResult> GetMyServiceRequests([FromQuery] RequestGetServiceRequests request)
         {
             Guid userId = GetUserId();
-            var serviceRequests = await _serviceRequestService.GetServiceRequests(request, userId, isQueue: false);
+            var serviceRequests = await _serviceRequestService.GetServiceRequests(
+                request,
+                userId,
+                User.IsInRole("Técnico"),
+                isQueue: false);
             return Ok(serviceRequests);
         }
 
@@ -53,7 +58,11 @@ namespace WillianSuporte.Api.Controllers.ServiceRequest
         {
             Guid userId = GetUserId();
 
-            var serviceRequests = await _serviceRequestService.GetServiceRequests(request, userId, isQueue: true);
+            var serviceRequests = await _serviceRequestService.GetServiceRequests(
+                request,
+                userId,
+                isTechnician: true,
+                isQueue: true);
             return Ok(serviceRequests);
         }
 
@@ -144,7 +153,10 @@ namespace WillianSuporte.Api.Controllers.ServiceRequest
         [ProducesResponseType(typeof(ResponseError), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetTimeline([FromRoute] Guid serviceRequestId)
         {
-            var timeline = await _serviceRequestService.GetTimeServiceRequestTimeline(serviceRequestId, GetUserId());
+            var timeline = await _serviceRequestService.GetTimeServiceRequestTimeline(
+                serviceRequestId,
+                GetUserId(),
+                User.IsInRole("Técnico"));
             return Ok(timeline);
         }
 
@@ -156,7 +168,10 @@ namespace WillianSuporte.Api.Controllers.ServiceRequest
         public async Task<IActionResult> DownloadOrderServicePdf([FromRoute] Guid id)
         {
             Guid userId = GetUserId();
-            byte[] pdfBytes = await _serviceRequestService.GenerateServiceRequestPdfAsync(id, userId, true);
+            byte[] pdfBytes = await _serviceRequestService.GenerateServiceRequestPdfAsync(
+                id,
+                userId,
+                User.IsInRole("Técnico"));
             return File(pdfBytes, "application/pdf", $"Ordem_Servico_{id}.pdf");
         }
 
@@ -187,6 +202,21 @@ namespace WillianSuporte.Api.Controllers.ServiceRequest
             return NoContent();
         }
 
+        [HttpPut("{id:guid}/payment")]
+        [Authorize(Policy = "Technician")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ResponseError), StatusCodes.Status422UnprocessableEntity)]
+        public async Task<IActionResult> RegisterPaymentStatus(
+            [FromRoute] Guid id,
+            [FromBody] RequestUpdatePaymentStatus request)
+        {
+            await _serviceRequestService.RegisterPaymentStatusAsync(id, request, GetUserId());
+            return NoContent();
+        }
+
         [HttpPut("{serviceRequestId:guid}/send-os")]
         [Authorize(Policy = "Technician")]
         public async Task<IActionResult> SendOrderServiceToClientEmail([FromRoute] Guid serviceRequestId)
@@ -199,7 +229,7 @@ namespace WillianSuporte.Api.Controllers.ServiceRequest
 
         [HttpPut("{serviceRequestId:guid}/send-receipt")]
         [Authorize(Policy = "Technician")]
-        public async Task<IActionResult> SendReceiptOfFullDischargeToClientEmail([FromRoute] Guid serviceRequestId)
+        public async Task<IActionResult> SendPaymentReceiptToClientEmail([FromRoute] Guid serviceRequestId)
         {
             Guid userId = GetUserId();
             var isTechnician = User.IsInRole("Técnico");

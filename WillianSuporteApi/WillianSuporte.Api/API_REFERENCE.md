@@ -293,7 +293,7 @@ Retorna as informações da conta do próprio usuário que está realizando a re
 
 ### 3. Atualizar Meu Perfil
 
-Atualiza nome, telefone, CPF e endereço da própria conta. O e-mail não é alterado por esta rota; use o fluxo de alteração de e-mail em `/api/Auth`.
+Atualiza parcialmente os dados da própria conta: campos omitidos são preservados. O e-mail não é alterado por esta rota; use o fluxo de alteração de e-mail em `/api/Auth`. Para limpar telefone, CPF ou endereço, envie `clearPhoneNumber`, `clearCpf` ou `clearAddress` como `true`. Um endereço já existente pode ser alterado campo a campo; para cadastrar um novo, informe todos os componentes.
 
 * **Método:** `PUT`
 * **Rota:** `/api/User/me`
@@ -303,15 +303,7 @@ Atualiza nome, telefone, CPF e endereço da própria conta. O e-mail não é alt
 
 ```json
 {
-  "name": "Nome Atualizado",
-  "phoneNumber": null,
-  "cpf": "12345678901",
-  "logradouro": null,
-  "numero": null,
-  "bairro": null,
-  "cidade": null,
-  "estado": null,
-  "cep": null
+  "name": "Nome Atualizado"
 }
 
 ```
@@ -449,13 +441,13 @@ Permite que um Administrador reative uma conta de usuário previamente desativad
 
 ## Módulo: Catálogo de Serviços de Manutenção (`/api/MaintenanceServices`)
 
-Este módulo é responsável pelo gerenciamento do catálogo de serviços oferecidos pela plataforma. Possui regras estritas de visibilidade de dados: **Clientes** têm acesso apenas à leitura dos serviços ativos, enquanto **Técnicos** possuem controle total do ciclo de vida (CRUD) e visualização global do catálogo (ativos e inativos).
+Este módulo é responsável pelo gerenciamento do catálogo de serviços oferecidos pela plataforma. **Clientes** têm acesso apenas aos serviços ativos. **Técnicos** podem consultar o catálogo completo (ativos e inativos) e gerenciar os serviços; administradores também podem consultar os inativos. Criação, edição, ativação, desativação e exclusão são registradas na auditoria do catálogo.
 
 ---
 
 ### 1. Listar Serviços de Manutenção
 
-Retorna uma lista paginada do catálogo de serviços. A resposta varia de acordo com o perfil de acesso: clientes recebem apenas serviços com status `isActive: true`, enquanto técnicos recebem o catálogo completo, podendo aplicar o filtro desejado.
+Retorna uma lista paginada do catálogo de serviços. Clientes recebem apenas serviços com status `isActive: true`; técnicos e administradores podem consultar ativos e inativos, aplicando os filtros desejados.
 
 * **Método:** `GET`
 * **Rota:** `/api/MaintenanceServices`
@@ -552,11 +544,11 @@ Adiciona um novo serviço de manutenção ao catálogo da plataforma. O serviço
 
 ### 4. Atualizar Serviço (Restrito)
 
-Atualiza as informações de um serviço de manutenção existente. Valida conflitos de nomenclatura ignorando o próprio registro.
+Atualiza as informações de um serviço de manutenção existente. Técnicos e administradores podem executar a operação. Valida conflitos de nomenclatura ignorando o próprio registro.
 
 * **Método:** `PUT`
 * **Rota:** `/api/MaintenanceServices/{id}`
-* **Autenticação:** Requer Token JWT com privilégio Técnico (`Policy: Technician`)
+* **Autenticação:** Requer Token JWT com privilégio Técnico ou Administrador (`Policy: TechnicianOrAdmin`)
 
 **Corpo da Requisição (JSON)**
 
@@ -639,19 +631,21 @@ Este módulo gerencia o coração da plataforma: o ciclo de vida das ordens de s
 
 ### 1. Criar Solicitação de Serviço
 
-Abre uma nova ordem de serviço na plataforma vinculada ao cliente autenticado. A solicitação entra automaticamente no status inicial (`Criada`).
+Abre uma solicitação vinculada ao cliente autenticado e ao serviço ativo escolhido no catálogo. O CPF deve estar preenchido no perfil. Quando `requiresPickup` for `true`, informe também `pickupLogradouro`, `pickupNumero`, `pickupBairro`, `pickupCidade`, `pickupEstado` e `pickupCep`; esse endereço fica salvo como snapshot, sem depender de futuras alterações no perfil. O nome, categoria e preço do serviço escolhido também são armazenados como snapshot na solicitação.
 
 * **Método:** `POST`
 * **Rota:** `/api/ServiceRequest`
-* **Autenticação:** Requer Token JWT (`Authorization: Bearer <token>`)
+* **Autenticação:** Requer Token JWT de Cliente (`Policy: Client`)
 
 **Corpo da Requisição (JSON)**
 
 ```json
 {
+  "serviceId": 1,
   "equipmentType": 1, 
   "brandModel": "Notebook Dell Inspiron 15",
-  "reportedProblem": "A tela está piscando e o teclado parou de funcionar."
+  "reportedProblem": "A tela está piscando e o teclado parou de funcionar.",
+  "requiresPickup": false
 }
 
 ```
@@ -668,7 +662,7 @@ Abre uma nova ordem de serviço na plataforma vinculada ao cliente autenticado. 
 
 ### 2. Listar Minhas Solicitações (Cliente / Pessoal)
 
-Retorna uma lista paginada de solicitações de serviço pertencentes **exclusivamente** ao usuário autenticado (BOLA aplicado).
+Clientes recebem exclusivamente as próprias solicitações. Técnicos recebem todas as solicitações abertas e aquelas relacionadas a eles (atribuídas ou rejeitadas por eles).
 
 * **Método:** `GET`
 * **Rota:** `/api/ServiceRequest`
@@ -676,7 +670,7 @@ Retorna uma lista paginada de solicitações de serviço pertencentes **exclusiv
 
 **Parâmetros de Busca (Query Strings)**
 
-* `status` (int, opcional): Filtra pelo status do serviço (ex: 0 = Criado, 1 = Em Progresso).
+* `status` (int, opcional): Filtra pelo status (`0` Criada, `5` Aceita, `1` Em andamento, `2` Finalizada, `3` Cancelada, `4` Rejeitada).
 * `protocol` (string, opcional): Busca pelo número do protocolo gerado.
 * `createdAt` (date, opcional): Filtra pela data de abertura.
 * `page` / `pageSize` (int): Controle de paginação (Padrão: 1 e 20).
@@ -691,7 +685,7 @@ Retorna uma lista paginada de solicitações de serviço pertencentes **exclusiv
 
 ### 3. Obter Fila de Serviços em Aberto (Restrito)
 
-Lista solicitações recém-criadas na plataforma que ainda **não foram atribuídas** a nenhum técnico (Status: `Created`, `TechnicianId`: nulo).
+Lista solicitações recém-criadas que ainda não foram atribuídas a nenhum técnico (`Created`, `TechnicianId` nulo). A listagem principal dos técnicos também inclui as solicitações abertas já aceitas ou em andamento e aquelas relacionadas ao técnico autenticado.
 
 * **Método:** `GET`
 * **Rota:** `/api/ServiceRequest/newly`
@@ -710,7 +704,7 @@ Lista solicitações recém-criadas na plataforma que ainda **não foram atribu�
 
 ### 4. Obter Detalhes da Solicitação
 
-Retorna os dados completos de uma ordem de serviço. Possui proteção de dados (BOLA): Clientes só podem ler os dados se forem os proprietários; Técnicos podem ler dados gerais para execução.
+Retorna os dados completos de uma ordem de serviço. Clientes só podem ler as próprias solicitações; técnicos podem ler solicitações abertas e as relacionadas a eles.
 
 * **Método:** `GET`
 * **Rota:** `/api/ServiceRequest/{id}`
@@ -729,7 +723,7 @@ Retorna os dados completos de uma ordem de serviço. Possui proteção de dados 
 
 ### 5. Atualizar Dados Técnicos (Orçamento) (Restrito)
 
-Permite que o técnico responsável insira ou altere o diagnóstico técnico e os valores cobrados (mão de obra e peças extras).
+Permite que o técnico responsável insira o diagnóstico e os valores de peças antes da aprovação do orçamento. Após a aprovação, os serviços e valores não podem ser alterados; após a finalização, nenhum dado técnico ou financeiro pode ser alterado.
 
 * **Método:** `PUT`
 * **Rota:** `/api/ServiceRequest/{id}`
@@ -751,12 +745,13 @@ Permite que o técnico responsável insira ou altere o diagnóstico técnico e o
 * `400 Bad Request`: Valores de custo negativos.
 * `403 Forbidden`: Usuário não é técnico.
 * `404 Not Found`: Solicitação não encontrada.
+* `422 Unprocessable Entity`: Tentativa de alterar valores/serviços após aprovação ou dados de solicitação já finalizada.
 
 ---
 
 ### 6. Fluxo: Aceitar Solicitação (Restrito)
 
-Técnico assume a responsabilidade por uma solicitação aberta. Altera o status de `Criada` para `Em Progresso` e vincula o `TechnicianId`.
+Técnico aceita uma solicitação aberta e fica vinculado a ela. Altera o status de `Criada` para `Aceita`; o serviço ainda não pode começar até o cliente aprovar o orçamento.
 
 * **Método:** `PUT`
 * **Rota:** `/api/ServiceRequest/{id}/accept`
@@ -765,14 +760,30 @@ Técnico assume a responsabilidade por uma solicitação aberta. Altera o status
 **Respostas Esperadas**
 
 * `200 OK`: Solicitação aceita e status atualizado.
-* `400 Bad Request`: Regra de negócio violada (ex: O serviço não está mais com status "Criada").
+* `400 Bad Request`: Regra de negócio violada (ex: a solicitação não está mais `Criada` ou já foi atribuída).
 * `404 Not Found`: Solicitação não encontrada.
 
 ---
 
-### 7. Fluxo: Rejeitar Solicitação (Restrito)
+### 7. Aprovar Orçamento (Cliente)
 
-Técnico recusa uma solicitação recém-criada (ex: equipamento não suportado, dados inválidos). Muda o status para `Rejeitada`.
+Após a aceitação do técnico e a preparação do orçamento, o cliente aprova a proposta. Essa operação registra data, IP e agente do cliente e altera o status de `Aceita` para `Em andamento`, liberando o início do serviço.
+
+* **Método:** `PUT`
+* **Rota:** `/api/ServiceRequest/{id}/approve-budget`
+* **Autenticação:** Requer Token JWT do cliente proprietário da solicitação.
+
+**Respostas Esperadas**
+
+* `204 No Content`: Orçamento aprovado e serviço liberado para início.
+* `400 / 422`: Solicitação não está aceita ou o diagnóstico obrigatório está ausente.
+* `404 Not Found`: Solicitação não encontrada ou não pertence ao cliente autenticado.
+
+---
+
+### 8. Fluxo: Rejeitar Solicitação (Restrito)
+
+Técnico rejeita uma solicitação ainda `Criada` e sem técnico atribuído.
 
 * **Método:** `PUT`
 * **Rota:** `/api/ServiceRequest/{id}/reject`
@@ -780,14 +791,14 @@ Técnico recusa uma solicitação recém-criada (ex: equipamento não suportado,
 
 **Respostas Esperadas**
 
-* `200 OK`: Solicitação rejeitada com sucesso.
-* `400 Bad Request`: Regra de negócio violada (Só pode rejeitar chamados com status "Criada").
+* `200 OK`: Solicitação rejeitada e vinculada ao técnico que a rejeitou.
+* `400 Bad Request`: A solicitação já foi aceita, atribuída ou encerrada.
 
 ---
 
-### 8. Fluxo: Finalizar Serviço (Restrito)
+### 9. Fluxo: Finalizar Serviço (Restrito)
 
-Técnico conclui o trabalho executado no equipamento. Altera o status de `Em Progresso` para `Finalizada`.
+Técnico conclui o trabalho executado no equipamento. A solicitação precisa estar `Em andamento`, o que só ocorre após a aprovação do orçamento pelo cliente.
 
 * **Método:** `PUT`
 * **Rota:** `/api/ServiceRequest/{id}/finish`
@@ -796,13 +807,13 @@ Técnico conclui o trabalho executado no equipamento. Altera o status de `Em Pro
 **Respostas Esperadas**
 
 * `200 OK`: Ordem de serviço finalizada.
-* `400 Bad Request`: Regra de negócio violada (Só é possível finalizar serviços que estejam "Em Progresso").
+* `400 Bad Request`: Regra de negócio violada (só é possível finalizar serviços em `Em andamento`).
 
 ---
 
-### 9. Fluxo: Cancelar Serviço
+### 10. Fluxo: Cancelar Serviço
 
-Permite o cancelamento da ordem de serviço. Segue a regra de negócio do domínio: só é possível cancelar se o técnico ainda não tiver iniciado o trabalho.
+O cliente pode cancelar quando a solicitação está `Criada` ou `Aceita`, antes do início do serviço. O técnico responsável pode cancelar quando está `Em andamento`. Solicitações finalizadas não podem ser canceladas.
 
 * **Método:** `PUT`
 * **Rota:** `/api/ServiceRequest/{id}/cancel`
@@ -811,12 +822,12 @@ Permite o cancelamento da ordem de serviço. Segue a regra de negócio do domín
 **Respostas Esperadas**
 
 * `200 OK`: Solicitação cancelada.
-* `400 Bad Request`: Regra de negócio violada (ex: Tentativa de cancelar um serviço já "Em Progresso" ou "Finalizado").
+* `400 Bad Request`: A solicitação não pode ser cancelada pelo ator ou no estágio atual.
 * `404 Not Found`: Solicitação não encontrada ou pertencente a outro cliente.
 
 ---
 
-### 10. Obter Linha do Tempo (Histórico / Timeline)
+### 11. Obter Linha do Tempo (Histórico / Timeline)
 
 Recupera o histórico imutável de transições de status da solicitação, ideal para exibir um rastreador visual (estilo entrega de correios) para o cliente.
 
@@ -836,8 +847,13 @@ Recupera o histórico imutável de transições de status da solicitação, idea
     "createdAt": "2024-05-20T10:00:00Z"
   },
   {
+    "status": 5,
+    "description": "Técnico aceitou a solicitação de serviço.",
+    "createdAt": "2024-05-20T11:00:00Z"
+  },
+  {
     "status": 1,
-    "description": "Técnico assumiu a solicitação de serviço.",
+    "description": "Cliente aprovou o orçamento eletronicamente.",
     "createdAt": "2024-05-20T11:30:00Z"
   }
 ]
@@ -848,3 +864,24 @@ Recupera o histórico imutável de transições de status da solicitação, idea
 
 
 * `404 Not Found`: Solicitação não encontrada ou não pertence ao usuário requerente.
+
+---
+
+### 12. Registrar Situação do Pagamento (Restrito)
+
+Após a finalização, o técnico registra manualmente se o serviço foi pago. Se `isPaid` for `true`, informe também a forma de pagamento; o sistema gera e envia o recibo.
+
+* **Método:** `PUT`
+* **Rota:** `/api/ServiceRequest/{id}/payment`
+* **Autenticação:** Requer Token JWT com privilégio Técnico (`Policy: Technician`); somente o técnico atribuído pode registrar o pagamento.
+
+```json
+{
+  "isPaid": true,
+  "paymentMethod": 0
+}
+```
+
+`paymentMethod`: `0` = Pix, `1` = Cartão de crédito.
+
+`isPaid: false` registra a situação como não paga e não aceita `paymentMethod`. Um pagamento registrado não pode ser revertido.

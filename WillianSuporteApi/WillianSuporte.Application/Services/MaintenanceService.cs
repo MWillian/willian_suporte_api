@@ -6,6 +6,7 @@ using WillianSuporte.Communication.Responses;
 using WillianSuporte.Communication.Responses.MaintenanceService;
 using WillianSuporte.Domain.Repositories;
 using WillianSuporte.Exception.ExceptionBase;
+using System.Text.Json;
 
 namespace WillianSuporte.Application.Services
 {
@@ -16,7 +17,9 @@ namespace WillianSuporte.Application.Services
         {
             _maintenanceServiceRepository = maintenanceServiceRepository;
         }
-        public async Task<ResponseCreateMaintenanceService> CreateMaintenanceService(RequestCreateMaintenanceService request)
+        public async Task<ResponseCreateMaintenanceService> CreateMaintenanceService(
+            RequestCreateMaintenanceService request,
+            Guid changedByUserId)
         {
             var normalizedName = request.Name.Trim();
             var existingService = await _maintenanceServiceRepository.GetByName(normalizedName);
@@ -24,22 +27,30 @@ namespace WillianSuporte.Application.Services
                 throw new RequestConflictException("Já existe um serviço de manutenção com este nome.");
 
             var maintenanceService = MaintenanceServiceMapper.ToMaintenanceService(request);
-            await _maintenanceServiceRepository.Add(maintenanceService);
+            await _maintenanceServiceRepository.AddWithAudit(
+                maintenanceService,
+                changedByUserId,
+                SerializeService(maintenanceService));
 
             return MaintenanceServiceMapper.ToResponseCreateMaintenanceService(maintenanceService);
         }
 
-        public async Task DeactivateMaintenanceService(int id)
+        public async Task DeactivateMaintenanceService(int id, Guid changedByUserId)
         {
             var service = await ValidadeIdAndService(id);
+            var beforeValues = SerializeService(service);
             service.Deactivate();
-            await _maintenanceServiceRepository.Update(service);
+            await _maintenanceServiceRepository.UpdateWithAudit(
+                service,
+                CreateAuditLog(service, changedByUserId, "Deactivated", beforeValues));
         }
 
-        public async Task DeleteMaintenanceService(int id)
+        public async Task DeleteMaintenanceService(int id, Guid changedByUserId)
         {
             var service = await ValidadeIdAndService(id);
-            await _maintenanceServiceRepository.Delete(service);
+            await _maintenanceServiceRepository.DeleteWithAudit(
+                service,
+                CreateAuditLog(service, changedByUserId, "Deleted", SerializeService(service), "{}"));
         }
 
         public async Task<ResponseGetMaintenanceService> GetMaintenanceServiceById(int id, bool isTechnician)
@@ -67,14 +78,20 @@ namespace WillianSuporte.Application.Services
             return MaintenanceServiceMapper.ToResponseGetMaintenanceServices(services);
         }
 
-        public async Task Reactivate(int id)
+        public async Task Reactivate(int id, Guid changedByUserId)
         {
             var service = await ValidadeIdAndService(id);
+            var beforeValues = SerializeService(service);
             service.Activate();
-            await _maintenanceServiceRepository.Update(service);
+            await _maintenanceServiceRepository.UpdateWithAudit(
+                service,
+                CreateAuditLog(service, changedByUserId, "Reactivated", beforeValues));
         }
 
-        public async Task<ResponseUpdateMaintenanceService> UpdateMaintenanceService(int id, RequestUpdateMaintenanceService request)
+        public async Task<ResponseUpdateMaintenanceService> UpdateMaintenanceService(
+            int id,
+            RequestUpdateMaintenanceService request,
+            Guid changedByUserId)
         {
             var service = await ValidadeIdAndService(id);
 
@@ -84,12 +101,37 @@ namespace WillianSuporte.Application.Services
                 throw new RequestConflictException("Já existe um serviço de manutenção com este nome.");
             }
 
+            var beforeValues = SerializeService(service);
             service.UpdateFields(request.Name, request.Description, request.Price, request.Category);
+            var auditLog = CreateAuditLog(service, changedByUserId, "Updated", beforeValues);
 
-            await _maintenanceServiceRepository.Update(service);
+            await _maintenanceServiceRepository.UpdateWithAudit(service, auditLog);
 
             return MaintenanceServiceMapper.ToResponseUpdateMaintenanceService(service);
         }
+
+        private static string SerializeService(Domain.Entities.MaintenanceService service) =>
+            JsonSerializer.Serialize(new
+            {
+                service.Name,
+                service.Description,
+                service.Price,
+                service.Category,
+                service.IsActive
+            });
+
+        private static Domain.Entities.MaintenanceServiceAuditLog CreateAuditLog(
+            Domain.Entities.MaintenanceService service,
+            Guid changedByUserId,
+            string action,
+            string beforeValues,
+            string? afterValues = null) =>
+            new(
+                service.Id,
+                changedByUserId,
+                action,
+                beforeValues,
+                afterValues ?? SerializeService(service));
 
         // Helper methods
         private async Task<Domain.Entities.MaintenanceService> ValidadeIdAndService(int id)

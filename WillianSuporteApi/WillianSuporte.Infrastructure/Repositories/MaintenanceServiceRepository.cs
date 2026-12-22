@@ -20,9 +20,36 @@ namespace WillianSuporte.Infrastructure.Repositories
             await _context.SaveChangesAsync();
         }
 
+        public async Task AddWithAudit(
+            MaintenanceService service,
+            Guid changedByUserId,
+            string afterValues)
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+            await _context.MaintenanceServices.AddAsync(service);
+            await _context.SaveChangesAsync();
+            await _context.MaintenanceServiceAuditLogs.AddAsync(new MaintenanceServiceAuditLog(
+                service.Id,
+                changedByUserId,
+                "Created",
+                "{}",
+                afterValues));
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
         public async Task Delete(MaintenanceService service)
         {
             _context.MaintenanceServices.Remove(service);
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task DeleteWithAudit(
+            MaintenanceService service,
+            MaintenanceServiceAuditLog auditLog)
+        {
+            _context.MaintenanceServices.Remove(service);
+            await _context.MaintenanceServiceAuditLogs.AddAsync(auditLog);
             await _context.SaveChangesAsync();
         }
 
@@ -97,6 +124,12 @@ namespace WillianSuporte.Infrastructure.Repositories
         public async Task Update(MaintenanceService service)
         {
             _context.MaintenanceServices.Update(service);
+            await _context.SaveChangesAsync();
+        }
+        public async Task UpdateWithAudit(MaintenanceService service, MaintenanceServiceAuditLog auditLog)
+        {
+            _context.MaintenanceServices.Update(service);
+            await _context.MaintenanceServiceAuditLogs.AddAsync(auditLog);
             await _context.SaveChangesAsync();
         }
         public async Task<MaintenanceService?> GetByName(string name)

@@ -22,6 +22,9 @@ namespace WillianSuporte.Application.Mappers
                 EquipmentType = (int)serviceRequest.EquipmentType,
                 BrandModel = serviceRequest.BrandModel,
                 ReportedProblem = serviceRequest.ReportedProblem,
+                RequiresPickup = serviceRequest.RequiresPickup,
+                PickupAddress = ToResponsePickupAddress(serviceRequest.PickupAddress),
+                ServiceIds = serviceRequest.Items.Select(item => item.MaintenanceServiceId).ToList(),
             };
         }
 
@@ -37,11 +40,16 @@ namespace WillianSuporte.Application.Mappers
                 EquipmentType = serviceRequest.EquipmentType,
                 BrandModel = serviceRequest.BrandModel,
                 ReportedProblem = serviceRequest.ReportedProblem,
+                RequiresPickup = serviceRequest.RequiresPickup,
+                PickupAddress = ToResponsePickupAddress(serviceRequest.PickupAddress),
                 TechnicalDiagnosis = serviceRequest.TechnicalDiagnosis,
                 PartsCost = serviceRequest.PartsCost,
                 RequiresDownPayment = serviceRequest.RequiresDownPayment,
                 ServiceIds = serviceRequest.Items.Select(item => item.MaintenanceServiceId).ToList(),
-                AcceptedAt = serviceRequest.AcceptedAt
+                AcceptedAt = serviceRequest.AcceptedAt,
+                PaymentMethod = serviceRequest.IsPaid ? serviceRequest.PaymentMethod : null,
+                PaymentDate = serviceRequest.PaymentDate,
+                PaymentStatusRecordedAt = serviceRequest.PaymentStatusRecordedAt
             };
         }
 
@@ -63,6 +71,8 @@ namespace WillianSuporte.Application.Mappers
                 EquipmentType = serviceRequest.EquipmentType,
                 BrandModel = serviceRequest.BrandModel,
                 ReportedProblem = serviceRequest.ReportedProblem,
+                RequiresPickup = serviceRequest.RequiresPickup,
+                PickupAddress = ToResponsePickupAddress(serviceRequest.PickupAddress),
                 TechnicalDiagnosis = serviceRequest.TechnicalDiagnosis,
                 PartsCost = serviceRequest.PartsCost,
                 RequiresDownPayment = serviceRequest.RequiresDownPayment,
@@ -70,14 +80,34 @@ namespace WillianSuporte.Application.Mappers
             };
         }
 
-        public static ServiceRequest ToServiceRequest(RequestCreateServiceRequest request, Guid userId)
+        public static ServiceRequest ToServiceRequest(
+            RequestCreateServiceRequest request,
+            Guid userId,
+            MaintenanceService selectedService)
         {
             var serviceRequest = new ServiceRequest(
                 userId,
                 (EquipmentType)request.EquipmentType,
                 request.BrandModel,
-                request.ReportedProblem
+                request.ReportedProblem,
+                request.RequiresPickup,
+                request.RequiresPickup
+                    ? new Domain.ValueObjects.Address(
+                        request.PickupLogradouro!,
+                        request.PickupNumero!,
+                        request.PickupBairro!,
+                        request.PickupCidade!,
+                        request.PickupEstado!,
+                        request.PickupCep!)
+                    : null
             );
+            serviceRequest.AddItems([
+                new ServiceRequestItem(
+                    selectedService.Id,
+                    selectedService.Name,
+                    selectedService.Category,
+                    selectedService.Price)
+            ]);
             return serviceRequest;
         }
         public static DomainServiceRequestFilters MapToDomainFilters(RequestGetServiceRequests filters)
@@ -106,7 +136,11 @@ namespace WillianSuporte.Application.Mappers
             }));
         }
 
-        public static ServiceRequestReportDto ToServiceRequestDto(ResponseGetServiceRequest serviceRequestResponse, List<MaintenanceService> maintenanceServices, User user)
+        public static ServiceRequestReportDto ToServiceRequestDto(
+            ResponseGetServiceRequest serviceRequestResponse,
+            List<ServiceRequestItem> items,
+            User user,
+            Domain.ValueObjects.Address? pickupAddress)
         {
             return new ServiceRequestReportDto
             {
@@ -115,6 +149,8 @@ namespace WillianSuporte.Application.Mappers
                 Equipment = serviceRequestResponse.EquipmentType,
                 BrandModel = serviceRequestResponse.BrandModel,
                 ReportedProblem = serviceRequestResponse.ReportedProblem,
+                RequiresPickup = serviceRequestResponse.RequiresPickup,
+                PickupAddress = pickupAddress,
                 TechnicalDiagnosis = serviceRequestResponse.TechnicalDiagnosis,
                 AcceptedAt = serviceRequestResponse.AcceptedAt,
                 PartsCost = serviceRequestResponse.PartsCost,
@@ -122,39 +158,56 @@ namespace WillianSuporte.Application.Mappers
                 CustomerEmail = user.Email,
                 CustomerName = user.Name,
                 CustomerPhone = user.PhoneNumber?.Number ?? string.Empty,
-                Services = ToMaintenanceServiceItemDtoList(maintenanceServices),
+                Services = ToMaintenanceServiceItemDtoList(items),
                 Status = serviceRequestResponse.Status
             };
         }
-        public static List<MaintenanceServiceItemDto> ToMaintenanceServiceItemDtoList(List<MaintenanceService> maintenanceServices)
+        public static List<MaintenanceServiceItemDto> ToMaintenanceServiceItemDtoList(List<ServiceRequestItem> items)
         {
-            return maintenanceServices.Select(service => new MaintenanceServiceItemDto
+            return items.Select(item => new MaintenanceServiceItemDto
             {
-                Name = service.Name,
-                Price = service.Price
+                Name = item.ServiceName,
+                Price = item.UnitPrice,
+                Quantity = item.Quantity
             }).ToList();
         }
         public static ReceiptReportDto ToReceiptReportDto(
             ResponseGetServiceRequest serviceRequestResponse,
-            List<MaintenanceService> maintenanceServices,
+            List<ServiceRequestItem> items,
             User user,
             PaymentMethod paymentMethod)
         {
-            decimal servicesTotal = maintenanceServices.Sum(s => s.Price);
+            decimal servicesTotal = items.Sum(item => item.UnitPrice * item.Quantity);
             decimal? totalAmount = servicesTotal + serviceRequestResponse.PartsCost;
 
             return new ReceiptReportDto
             {
                 Protocol = serviceRequestResponse.Protocol,
-                FinishedAt = DateTime.Now,
+                PaymentDate = serviceRequestResponse.PaymentDate!.Value,
                 Equipment = serviceRequestResponse.EquipmentType,
                 BrandModel = serviceRequestResponse.BrandModel,
                 PartsCost = serviceRequestResponse.PartsCost,
                 CustomerCpf = user.CPF?.Number ?? string.Empty,
                 CustomerName = user.Name,
-                Services = ToMaintenanceServiceItemDtoList(maintenanceServices), 
+                Services = ToMaintenanceServiceItemDtoList(items),
                 TotalAmount = totalAmount,
                 PaymentMethod = paymentMethod
+            };
+        }
+
+        private static ResponsePickupAddress? ToResponsePickupAddress(Domain.ValueObjects.Address? address)
+        {
+            if (address is null)
+                return null;
+
+            return new ResponsePickupAddress
+            {
+                Logradouro = address.Logradouro,
+                Numero = address.Numero,
+                Bairro = address.Bairro,
+                Cidade = address.Cidade,
+                Estado = address.Estado,
+                Cep = address.Cep
             };
         }
     }

@@ -12,6 +12,8 @@ namespace WillianSuporte.Communication.Responses.ServiceRequest
         public EquipmentType EquipmentType { get; set; }
         public string BrandModel { get; set; } = string.Empty;
         public string ReportedProblem { get; set; } = string.Empty;
+        public bool RequiresPickup { get; set; }
+        public ResponsePickupAddress? PickupAddress { get; set; }
         public string? TechnicalDiagnosis { get; set; }
         public decimal? PartsCost { get; set; }
         public bool? RequiresDownPayment { get; set; }

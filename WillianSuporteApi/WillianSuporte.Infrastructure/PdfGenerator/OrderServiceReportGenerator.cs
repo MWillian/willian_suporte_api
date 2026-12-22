@@ -68,6 +68,11 @@ namespace WillianSuporte.Infrastructure.PdfGenerator
                     });
                     c.Item().PaddingTop(4).Text("Problema Relatado pelo Cliente:").SemiBold();
                     c.Item().Text($"\"{os.ReportedProblem}\"").Italic();
+                    if (os.RequiresPickup && os.PickupAddress is not null)
+                    {
+                        c.Item().PaddingTop(4).Text(
+                            $"Endereço para coleta: {os.PickupAddress.Logradouro}, {os.PickupAddress.Numero} - {os.PickupAddress.Bairro}, {os.PickupAddress.Cidade}/{os.PickupAddress.Estado}, CEP {os.PickupAddress.Cep}");
+                    }
                 });
 
                 column.Item().BorderLeft(1).BorderRight(1).BorderBottom(1).BorderColor(Colors.Black).Padding(5).Column(c =>
@@ -94,8 +99,8 @@ namespace WillianSuporte.Infrastructure.PdfGenerator
                         table.Cell().ColumnSpan(2).PaddingBottom(2).Text("Serviços do Catálogo:").SemiBold();
                         foreach (var servico in os.Services)
                         {
-                            table.Cell().Text($"- {servico.Name}");
-                            table.Cell().AlignRight().Text(servico.Price.ToString("C"));
+                            table.Cell().Text($"- {servico.Name} (x{servico.Quantity})");
+                            table.Cell().AlignRight().Text((servico.Price * servico.Quantity).ToString("C"));
                         }
                         table.Cell().ColumnSpan(2).PaddingTop(6).PaddingBottom(2).Text("Custos Adicionais da Bancada:").SemiBold();
 
@@ -105,7 +110,7 @@ namespace WillianSuporte.Infrastructure.PdfGenerator
                     });
                 });
 
-                decimal? total = os.PartsCost + os.Services.Sum(s => s.Price);
+                decimal? total = os.PartsCost + os.Services.Sum(s => s.Price * s.Quantity);
 
                 column.Item().BorderLeft(1).BorderRight(1).BorderBottom(1).BorderColor(Colors.Black).Background(Colors.Grey.Lighten4).Padding(5).Row(row =>
                 {
@@ -129,37 +134,34 @@ namespace WillianSuporte.Infrastructure.PdfGenerator
                             notaText = "Equipamento recebido. Aguardando a emissão do parecer técnico.";
                             break;
 
+                        case ServiceRequestStatus.Accepted:
+                            statusText = "[ ORÇAMENTO AGUARDANDO ACEITE DO CLIENTE ]";
+                            statusColor = Colors.Orange.Darken2;
+                            notaText = "O técnico aceitou a solicitação. O início do serviço depende da aprovação do orçamento pelo cliente.";
+                            break;
+
                         case ServiceRequestStatus.InProgress:
-                            if (os.AcceptedAt == null)
-                            {
-                                statusText = "[ ORÇAMENTO AGUARDANDO ACEITE DO CLIENTE ]";
-                                statusColor = Colors.Orange.Darken2;
-                                notaText = "Nota: O início dos serviços está condicionado à aprovação desta proposta pelo cliente.";
-                            }
-                            else
-                            {
-                                statusText = "[ ORÇAMENTO APROVADO - EM MANUTENÇÃO ]";
-                                statusColor = Colors.Blue.Darken2;
-                                notaText = $"Proposta aprovada eletronicamente em {os.AcceptedAt:dd/MM/yyyy}. Equipamento em execução.";
-                            }
+                            statusText = "[ ORÇAMENTO APROVADO - EM MANUTENÇÃO ]";
+                            statusColor = Colors.Blue.Darken2;
+                            notaText = $"Proposta aprovada eletronicamente em {os.AcceptedAt:dd/MM/yyyy}. Equipamento em execução.";
                             break;
 
                         case ServiceRequestStatus.Finished:
-                            statusText = "[ SERVIÇO CONCLUÍDO E QUITADO ]";
+                            statusText = "[ SERVIÇO CONCLUÍDO ]";
                             statusColor = Colors.Green.Darken2;
-                            notaText = "Manutenção finalizada com sucesso e garantia ativa de 90 dias.";
+                            notaText = "Manutenção finalizada com sucesso.";
                             break;
 
-                        case (ServiceRequestStatus)4:
+                        case ServiceRequestStatus.Rejected:
                             statusText = "[ SOLICITAÇÃO REJEITADA ]";
                             statusColor = Colors.Red.Darken2;
                             notaText = "Esta ordem de serviço foi rejeitada pelo técnico e o seu escopo foi desconsiderado.";
                             break;
 
-                        case (ServiceRequestStatus)5:
-                            statusText = "[ SOLICITAÇÃO CANCELADA PELO CLIENTE ]";
+                        case ServiceRequestStatus.Canceled:
+                            statusText = "[ SOLICITAÇÃO CANCELADA ]";
                             statusColor = Colors.Red.Darken2;
-                            notaText = "Esta ordem de serviço foi cancelada pelo cliente.";
+                            notaText = "Esta ordem de serviço foi cancelada.";
                             break;
 
                         default:

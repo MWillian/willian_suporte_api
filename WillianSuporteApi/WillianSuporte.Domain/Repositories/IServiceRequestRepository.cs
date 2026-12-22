@@ -8,7 +8,11 @@ namespace WillianSuporte.Domain.Repositories
         Task<bool> TryAdd(ServiceRequest serviceRequest);
         Task<ServiceRequest?> GetById(Guid id);
         Task<ServiceRequest?> GetByProtocol(string protocol);
-        Task<PagedResult<ServiceRequest>> GetAll(ServiceRequestFilters filters, Guid userId, bool isQueue);
+        Task<PagedResult<ServiceRequest>> GetAll(
+            ServiceRequestFilters filters,
+            Guid userId,
+            bool isTechnician,
+            bool isQueue);
         Task Update(ServiceRequest serviceRequest);
         Task <List<ServiceRequestHistory>> GetHistoryByServiceRequestId(Guid serviceRequestId);
     }

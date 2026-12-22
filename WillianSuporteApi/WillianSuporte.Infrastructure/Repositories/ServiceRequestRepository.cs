@@ -44,7 +44,11 @@ namespace WillianSuporte.Infrastructure.Repositories
                 .Include(serviceRequest => serviceRequest.Items)
                 .FirstOrDefaultAsync(m => m.Protocol.Equals(protocol));
 
-        public async Task<PagedResult<ServiceRequest>> GetAll(ServiceRequestFilters filters, Guid currentUserId, bool isQueue)
+        public async Task<PagedResult<ServiceRequest>> GetAll(
+            ServiceRequestFilters filters,
+            Guid currentUserId,
+            bool isTechnician,
+            bool isQueue)
         {
             var query = _context.ServiceRequests
                 .AsNoTracking()
@@ -55,13 +59,23 @@ namespace WillianSuporte.Infrastructure.Repositories
             {
                 query = query.Where(sr => sr.Status == ServiceRequestStatus.Created && sr.TechnicianId == null);
             }
+            else if (isTechnician)
+            {
+                query = query.Where(sr =>
+                    sr.UserId == currentUserId
+                    || sr.TechnicianId == currentUserId
+                    || sr.Status == ServiceRequestStatus.Created
+                    || sr.Status == ServiceRequestStatus.Accepted
+                    || sr.Status == ServiceRequestStatus.InProgress);
+            }
             else
             {
-                query = query.Where(sr => sr.UserId == currentUserId || sr.TechnicianId == currentUserId);
-                if (filters.Status.HasValue)
-                {
-                    query = query.Where(sr => sr.Status == filters.Status.Value);
-                }
+                query = query.Where(sr => sr.UserId == currentUserId);
+            }
+
+            if (!isQueue && filters.Status.HasValue)
+            {
+                query = query.Where(sr => sr.Status == filters.Status.Value);
             }
 
 

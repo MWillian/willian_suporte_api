@@ -12,6 +12,7 @@ namespace WillianSuporte.Infrastructure.Data
         public DbSet<ServiceRequestHistory> ServiceRequestHistories => Set<ServiceRequestHistory>();
         public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
         public DbSet<UserToken> UserTokens => Set<UserToken>();
+        public DbSet<MaintenanceServiceAuditLog> MaintenanceServiceAuditLogs => Set<MaintenanceServiceAuditLog>();
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -74,6 +75,20 @@ namespace WillianSuporte.Infrastructure.Data
                 entity.HasIndex(e => e.Name).IsUnique();
             });
 
+            modelBuilder.Entity<MaintenanceServiceAuditLog>(entity =>
+            {
+                entity.ToTable("MaintenanceServiceAuditLogs");
+                entity.HasKey(e => e.Id);
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+                entity.Property(e => e.MaintenanceServiceId).IsRequired();
+                entity.Property(e => e.ChangedByUserId).IsRequired();
+                entity.Property(e => e.Action).IsRequired().HasMaxLength(30);
+                entity.Property(e => e.BeforeValues).IsRequired().HasColumnType("text");
+                entity.Property(e => e.AfterValues).IsRequired().HasColumnType("text");
+                entity.Property(e => e.ChangedAt).IsRequired();
+                entity.HasIndex(e => new { e.MaintenanceServiceId, e.ChangedAt });
+            });
+
             modelBuilder.Entity<ServiceRequest>(entity =>
             {
                 entity.ToTable("ServiceRequests");
@@ -86,9 +101,21 @@ namespace WillianSuporte.Infrastructure.Data
                 entity.Property(e => e.EquipmentType).IsRequired().HasConversion<int>();
                 entity.Property(e => e.BrandModel).IsRequired().HasMaxLength(100);
                 entity.Property(e => e.ReportedProblem).IsRequired().HasColumnType("text");
+                entity.Property(e => e.RequiresPickup).IsRequired().HasDefaultValue(false);
                 entity.Property(e => e.TechnicalDiagnosis).HasColumnType("text");
                 entity.Property(e => e.PartsCost).HasPrecision(10, 2);
                 entity.Property(e => e.RequiresDownPayment).IsRequired().HasDefaultValue(false);
+
+                entity.OwnsOne(e => e.PickupAddress, address =>
+                {
+                    address.Property(a => a.Logradouro).HasColumnName("PickupLogradouro").HasMaxLength(120).IsRequired(false);
+                    address.Property(a => a.Numero).HasColumnName("PickupNumero").HasMaxLength(20).IsRequired(false);
+                    address.Property(a => a.Bairro).HasColumnName("PickupBairro").HasMaxLength(80).IsRequired(false);
+                    address.Property(a => a.Cidade).HasColumnName("PickupCidade").HasMaxLength(80).IsRequired(false);
+                    address.Property(a => a.Estado).HasColumnName("PickupEstado").HasMaxLength(2).IsRequired(false);
+                    address.Property(a => a.Cep).HasColumnName("PickupCep").HasMaxLength(8).IsRequired(false);
+                });
+                entity.Navigation(e => e.PickupAddress).IsRequired(false);
 
                 entity.HasIndex(e => e.Protocol).IsUnique();
 
@@ -119,6 +146,8 @@ namespace WillianSuporte.Infrastructure.Data
                 entity.HasKey(e => new { e.ServiceRequestId, e.MaintenanceServiceId });
 
                 entity.Property(e => e.UnitPrice).IsRequired().HasPrecision(10, 2);
+                entity.Property(e => e.ServiceName).IsRequired().HasMaxLength(50);
+                entity.Property(e => e.ServiceCategory).IsRequired().HasConversion<int>();
                 entity.Property(e => e.Quantity).IsRequired();
 
                 entity.HasOne(e => e.MaintenanceService)

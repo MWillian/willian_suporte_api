@@ -56,12 +56,16 @@ namespace WillianSuporte.Application.Services
                 throw new ErrorOnValidationException("Informe seu CPF no cadastro antes de criar uma solicitação de serviço.");
             }
 
+            var selectedService = await _maintenanceServiceRepository.GetActiveById(request.ServiceId)
+                ?? throw new NotFoundException("O serviço selecionado não está disponível.");
+
             const int maxAttempts = 5;
             for (var attempt = 0; attempt < maxAttempts; attempt++)
             {
                 var serviceRequest = ServiceRequestMapper.ToServiceRequest(
                     request,
-                    userId);
+                    userId,
+                    selectedService);
 
                 var created = await _serviceRequestRepository.TryAdd(serviceRequest);
                 if (created)
@@ -75,8 +79,20 @@ namespace WillianSuporte.Application.Services
         {
             var serviceRequest = await _serviceRequestRepository.GetById(serviceRequestId)
                 ?? throw new NotFoundException("Solicitação de serviço não encontrada.");
-            ValidateServiceRequestOwnership(serviceRequest, userId);
-            serviceRequest.Cancel();
+
+            if (serviceRequest.UserId == userId)
+            {
+                serviceRequest.CancelByCustomer();
+            }
+            else if (serviceRequest.TechnicianId == userId)
+            {
+                serviceRequest.CancelByTechnician();
+            }
+            else
+            {
+                throw new NotFoundException("Solicitação de serviço não encontrada.");
+            }
+
             await _serviceRequestRepository.Update(serviceRequest);
             return ServiceRequestMapper.ToResponseUpdateServiceRequest(serviceRequest);
         }
@@ -86,12 +102,17 @@ namespace WillianSuporte.Application.Services
             var serviceRequest = await _serviceRequestRepository.GetById(serviceRequestId)
                 ?? throw new NotFoundException("Solicitação de serviço não encontrada.");
             ValidateServiceRequestTechnicianAssignment(serviceRequest, technicianId);
+            ValidateDiagnosticServiceHasDiagnosis(serviceRequest);
             serviceRequest.Finish();
             await _serviceRequestRepository.Update(serviceRequest);
             return ServiceRequestMapper.ToResponseUpdateServiceRequest(serviceRequest);
         }
 
-        public async Task<Communication.Responses.PagedResult<ResponseGetServiceRequest>> GetServiceRequests(RequestGetServiceRequests filters, Guid userId, bool isQueue)
+        public async Task<Communication.Responses.PagedResult<ResponseGetServiceRequest>> GetServiceRequests(
+            RequestGetServiceRequests filters,
+            Guid userId,
+            bool isTechnician,
+            bool isQueue)
         {
             filters ??= new RequestGetServiceRequests();
 
@@ -102,15 +123,18 @@ namespace WillianSuporte.Application.Services
 
             var repositoryFilters = ServiceRequestMapper.MapToDomainFilters(filters);
 
-            var serviceRequests = await _serviceRequestRepository.GetAll(repositoryFilters, userId, isQueue);
+            var serviceRequests = await _serviceRequestRepository.GetAll(
+                repositoryFilters,
+                userId,
+                isTechnician,
+                isQueue);
             return ServiceRequestMapper.ToResponseGetServiceRequests(serviceRequests);
         }
 
         public async Task<ResponseUpdateServiceRequest> RejectServiceRequest(Guid serviceRequestId, Guid technicianId)
         {
             var serviceRequest = await _serviceRequestRepository.GetById(serviceRequestId) ?? throw new NotFoundException("Solicitação de serviço não encontrada.");
-            ValidateServiceRequestTechnicianAssignment(serviceRequest, technicianId);
-            serviceRequest.Reject();
+            serviceRequest.Reject(technicianId);
             await _serviceRequestRepository.Update(serviceRequest);
             return ServiceRequestMapper.ToResponseUpdateServiceRequest(serviceRequest);
         }
@@ -121,35 +145,66 @@ namespace WillianSuporte.Application.Services
             ?? throw new NotFoundException("Solicitação de serviço não encontrada.");
             ValidateServiceRequestTechnicianAssignment(serviceRequest, technicianId);
 
-            serviceRequest.SetTechnicalData(request.TechnicalDiagnosis, request.PartsCost);
-            var maintenanceServices = await BuildItems(request.ServiceIds);
-            serviceRequest.UpdateItems(maintenanceServices);
+            if (serviceRequest.Status != ServiceRequestStatus.Accepted
+                && serviceRequest.Status != ServiceRequestStatus.InProgress)
+            {
+                throw new ErrorOnValidationException("Os dados técnicos só podem ser alterados em solicitações aceitas ou em andamento.");
+            }
+
+            var existingServiceIds = serviceRequest.Items
+                .Select(item => item.MaintenanceServiceId)
+                .ToHashSet();
+            var requestedServiceIds = request.ServiceIds ?? [];
+            if (requestedServiceIds.Any(id => id <= 0))
+            {
+                throw new ErrorOnValidationException("Os ids dos serviços selecionados são inválidos.");
+            }
+
+            var additionalServiceIds = requestedServiceIds
+                .Distinct()
+                .Where(id => !existingServiceIds.Contains(id))
+                .ToList();
+            if (serviceRequest.AcceptedAt.HasValue
+                && (additionalServiceIds.Count > 0 || request.PartsCost != serviceRequest.PartsCost))
+            {
+                throw new ErrorOnValidationException("Os serviços e valores não podem ser alterados após a aprovação do orçamento.");
+            }
+
+            if (additionalServiceIds.Count > 0)
+            {
+                var additionalServices = await BuildItems(additionalServiceIds);
+                serviceRequest.AddItems(additionalServices);
+            }
+
+            var technicalDiagnosis = request.TechnicalDiagnosis ?? string.Empty;
+            ValidateDiagnosticServiceHasDiagnosis(serviceRequest, technicalDiagnosis);
+            serviceRequest.SetTechnicalData(technicalDiagnosis, request.PartsCost);
             await _serviceRequestRepository.Update(serviceRequest);
             return ServiceRequestMapper.ToResponseUpdateServiceRequest(serviceRequest);
         }
 
-        public async Task ProcessPaymentAsync(Guid serviceRequestId, RequestProcessPayment request, Guid operatorId)
+        public async Task RegisterPaymentStatusAsync(
+            Guid serviceRequestId,
+            RequestUpdatePaymentStatus request,
+            Guid technicianId)
         {
             var serviceRequest = await _serviceRequestRepository.GetById(serviceRequestId)
                 ?? throw new NotFoundException("Solicitação de serviço não encontrada.");
+            ValidateServiceRequestTechnicianAssignment(serviceRequest, technicianId);
 
-            serviceRequest.ProcessPayment(request.PaymentMethod);
+            if (!request.IsPaid.HasValue)
+            {
+                throw new ErrorOnValidationException("Informe se a solicitação foi paga.");
+            }
+
+            serviceRequest.RegisterPaymentStatus(request.IsPaid.Value, request.PaymentMethod);
 
             await _serviceRequestRepository.Update(serviceRequest);
 
-            var pdfBytes = await GenerateReceiptPdfAsync(serviceRequestId, operatorId, isTechnician: false);
-
-            decimal? totalValue = serviceRequest.PartsCost + serviceRequest.Items.Sum(item => item.UnitPrice);
-            string formattedValue = (totalValue ?? 0).ToString("N2", new System.Globalization.CultureInfo("pt-BR"));
-
-            await _emailService.SendOrderServiceReceiptAsync(
-                serviceRequest.User.Email,
-                serviceRequest.User.Name,
-                serviceRequest.Protocol,
-                formattedValue,
-                pdfBytes,
-                $"Recibo_OS_{serviceRequest.Protocol}.pdf"
-            );
+            if (request.IsPaid.Value)
+            {
+                await SendOrderServiceReceiptAsync(serviceRequestId, technicianId, isTechnician: true);
+            }
         }
 
         public async Task<ResponseGetServiceRequest> GetServiceRequestById(Guid serviceRequestId, Guid userId, bool isTechnician)
@@ -158,21 +213,31 @@ namespace WillianSuporte.Application.Services
 
             bool isOwner = serviceRequest.UserId == userId;
             bool isAssignedTechnician = serviceRequest.TechnicianId == userId;
-            bool isAvailableInQueue = serviceRequest.TechnicianId == null && isTechnician;
+            bool isOpenForTechnician = isTechnician
+                && serviceRequest.Status is (ServiceRequestStatus.Created
+                    or ServiceRequestStatus.Accepted
+                    or ServiceRequestStatus.InProgress);
 
-            if (!isOwner && !isAssignedTechnician && !isAvailableInQueue)
+            if (!isOwner && !isAssignedTechnician && !isOpenForTechnician)
             {
                 throw new NotFoundException("Solicitação de serviço não encontrada.");
             }
             return ServiceRequestMapper.ToResponseGetServiceRequest(serviceRequest);
         }
 
-        public async Task<List<ResponseServiceRequestHistory>> GetTimeServiceRequestTimeline(Guid serviceRequestId, Guid userId)
+        public async Task<List<ResponseServiceRequestHistory>> GetTimeServiceRequestTimeline(
+            Guid serviceRequestId,
+            Guid userId,
+            bool isTechnician)
         {
             var serviceRequest = await _serviceRequestRepository.GetById(serviceRequestId) ?? throw new NotFoundException("Solicitação de serviço não encontrada.");
             bool isOwner = serviceRequest.UserId == userId;
             bool isAssignedTechnician = serviceRequest.TechnicianId == userId;
-            if (!isOwner && !isAssignedTechnician)
+            bool isOpenForTechnician = isTechnician
+                && serviceRequest.Status is (ServiceRequestStatus.Created
+                    or ServiceRequestStatus.Accepted
+                    or ServiceRequestStatus.InProgress);
+            if (!isOwner && !isAssignedTechnician && !isOpenForTechnician)
             {
                 throw new NotFoundException("Solicitação de serviço não encontrada.");
             }
@@ -183,24 +248,24 @@ namespace WillianSuporte.Application.Services
 
         public async Task<byte[]> GenerateServiceRequestPdfAsync(Guid serviceRequestId, Guid userId, bool isTechnician)
         {
-            await ValidateServiceRequestOwner(serviceRequestId, userId);
-
-            var serviceRequestResponse = await GetServiceRequestById(serviceRequestId, userId, isTechnician);
-
-            var maintenanceServices = await _maintenanceServiceRepository.GetByIds(serviceRequestResponse.ServiceIds);
+            var serviceRequest = await ValidateServiceRequestOwner(serviceRequestId, userId, isTechnician);
+            var serviceRequestResponse = ServiceRequestMapper.ToResponseGetServiceRequest(serviceRequest);
             var customer = await _userRepository.GetById(serviceRequestResponse.UserId) ?? throw new NotFoundException("Usuário não encontrado.");
-            var serviceRequestDto = ServiceRequestMapper.ToServiceRequestDto(serviceRequestResponse, maintenanceServices, customer);
+            var serviceRequestDto = ServiceRequestMapper.ToServiceRequestDto(
+                serviceRequestResponse,
+                serviceRequest.Items,
+                customer,
+                serviceRequest.PickupAddress);
             var pdfBytes = _pdfGenerator.GenerateOrderServicePdf(serviceRequestDto);
 
             return pdfBytes;
         }
         public async Task<byte[]> GenerateReceiptPdfAsync(Guid serviceRequestId, Guid userId, bool isTechnician)
         {
-            await ValidateServiceRequestOwner(serviceRequestId, userId);
+            var serviceRequest = await ValidateServiceRequestOwner(serviceRequestId, userId, isTechnician);
+            var serviceRequestResponse = ServiceRequestMapper.ToResponseGetServiceRequest(serviceRequest);
 
-            var serviceRequestResponse = await GetServiceRequestById(serviceRequestId, userId, isTechnician);
-
-            if ((int)serviceRequestResponse.Status != 2)
+            if (serviceRequestResponse.Status != ServiceRequestStatus.Finished)
             {
                 throw new UnprocessableEntityException("O recibo só pode ser gerado para Ordens de Serviço finalizadas.");
             }
@@ -209,11 +274,14 @@ namespace WillianSuporte.Application.Services
             {
                 throw new UnprocessableEntityException("A ordem de serviço tem de estar paga para gerar o recibo.");
             }
-            var maintenanceServices = await _maintenanceServiceRepository.GetByIds(serviceRequestResponse.ServiceIds);
             var customer = await _userRepository.GetById(serviceRequestResponse.UserId)
                 ?? throw new NotFoundException("Usuário não encontrado.");
 
-            var receiptDto = ServiceRequestMapper.ToReceiptReportDto(serviceRequestResponse, maintenanceServices, customer, serviceRequestResponse.PaymentMethod!.Value);
+            var receiptDto = ServiceRequestMapper.ToReceiptReportDto(
+                serviceRequestResponse,
+                serviceRequest.Items,
+                customer,
+                serviceRequestResponse.PaymentMethod!.Value);
 
             var pdfBytes = _receiptReportGenerator.GenerateReceiptPdf(receiptDto);
 
@@ -230,6 +298,7 @@ namespace WillianSuporte.Application.Services
                 throw new UnauthorizedAccessException("Operação inválida.");
             }
 
+            ValidateDiagnosticServiceHasDiagnosis(serviceRequest);
             serviceRequest.ApproveBudget(ipAddress, userAgent);
 
             await _serviceRequestRepository.Update(serviceRequest);
@@ -240,8 +309,10 @@ namespace WillianSuporte.Application.Services
             var serviceRequest = await _serviceRequestRepository.GetById(serviceRequestId)
                 ?? throw new NotFoundException("Solicitação de serviço não encontrada.");
             ValidateServiceRequestTechnicianAssignment(serviceRequest, userId);
+            ValidateDiagnosticServiceHasDiagnosis(serviceRequest);
             var pdfBytes = await GenerateServiceRequestPdfAsync(serviceRequestId, userId, isTechnician);
-            decimal? totalValue = serviceRequest.PartsCost + serviceRequest.Items.Sum(item => item.UnitPrice);
+            decimal? totalValue = serviceRequest.PartsCost
+                + serviceRequest.Items.Sum(item => item.UnitPrice * item.Quantity);
             string formattedTotalValue = (totalValue ?? 0).ToString("N2", new System.Globalization.CultureInfo("pt-BR"));
             await _emailService.SendOrderServiceProposalAsync(
                 serviceRequest.User.Email,
@@ -259,7 +330,8 @@ namespace WillianSuporte.Application.Services
                 ?? throw new NotFoundException("Solicitação de serviço não encontrada.");
             ValidateServiceRequestTechnicianAssignment(serviceRequest, userId);
             var pdfBytes = await GenerateReceiptPdfAsync(serviceRequestId, userId, isTechnician);
-            decimal? totalValue = serviceRequest.PartsCost + serviceRequest.Items.Sum(item => item.UnitPrice);
+            decimal? totalValue = serviceRequest.PartsCost
+                + serviceRequest.Items.Sum(item => item.UnitPrice * item.Quantity);
             string formattedTotalValue = (totalValue ?? 0).ToString("N2", new System.Globalization.CultureInfo("pt-BR"));
             await _emailService.SendOrderServiceReceiptAsync(
                 serviceRequest.User.Email,
@@ -272,15 +344,24 @@ namespace WillianSuporte.Application.Services
         }
 
         //Helper Methods
-        private async Task ValidateServiceRequestOwner(Guid serviceRequestId, Guid userId)
+        private async Task<ServiceRequest> ValidateServiceRequestOwner(
+            Guid serviceRequestId,
+            Guid userId,
+            bool isTechnician = false)
         {
             var serviceRequest = await _serviceRequestRepository.GetById(serviceRequestId) ?? throw new NotFoundException("Solicitação de serviço não encontrada.");
             bool isOwner = serviceRequest.UserId == userId;
             bool isAssignedTechnician = serviceRequest.TechnicianId == userId;
-            if (!isOwner && !isAssignedTechnician)
+            bool isOpenForTechnician = isTechnician
+                && serviceRequest.Status is (ServiceRequestStatus.Created
+                    or ServiceRequestStatus.Accepted
+                    or ServiceRequestStatus.InProgress);
+            if (!isOwner && !isAssignedTechnician && !isOpenForTechnician)
             {
                 throw new NotFoundException("Solicitação de serviço não encontrada.");
             }
+
+            return serviceRequest;
         }
 
         private async Task<List<ServiceRequestItem>> BuildItems(List<int> serviceIds)
@@ -302,18 +383,30 @@ namespace WillianSuporte.Application.Services
                 throw new ErrorOnValidationException("Não é permitido solicitar serviços inativos.");
 
             return services
-                .Select(service => new ServiceRequestItem(service.Id, service.Price))
+                .Select(service => new ServiceRequestItem(
+                    service.Id,
+                    service.Name,
+                    service.Category,
+                    service.Price))
                 .ToList();
+        }
+
+        private void ValidateDiagnosticServiceHasDiagnosis(
+            ServiceRequest serviceRequest,
+            string? technicalDiagnosis = null)
+        {
+            if (serviceRequest.Items.Any(item =>
+                    item.ServiceCategory == MaintenanceServiceCategories.Diagnostico)
+                && string.IsNullOrWhiteSpace(technicalDiagnosis ?? serviceRequest.TechnicalDiagnosis))
+            {
+                throw new ErrorOnValidationException(
+                    "O diagnóstico técnico é obrigatório para solicitações do serviço Diagnóstico.");
+            }
         }
         private void ValidateServiceRequestTechnicianAssignment(ServiceRequest serviceRequest, Guid technicianId)
         {
             if (serviceRequest.TechnicianId != technicianId)
                 throw new NotFoundException("Solicitação de serviço não pertence ao técnico.");
-        }
-        private void ValidateServiceRequestOwnership(ServiceRequest serviceRequest, Guid userId)
-        {
-            if (serviceRequest.UserId != userId)
-                throw new NotFoundException("Solicitação de serviço não encontrada.");
         }
     }
 }

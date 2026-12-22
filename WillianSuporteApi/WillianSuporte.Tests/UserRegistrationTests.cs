@@ -20,6 +20,7 @@ public class UserRegistrationTests
         var passwordEncrypter = new Mock<IPasswordEncrypter>();
         var cepValidator = new Mock<ICepValidator>();
         var emailService = new Mock<IEmailService>();
+        var refreshTokenRepository = new Mock<IRefreshTokenRepository>();
         var configuration = new Mock<IConfiguration>();
         User? createdUser = null;
         string? confirmationLink = null;
@@ -43,6 +44,7 @@ public class UserRegistrationTests
 
         var userService = new UserService(
             userRepository.Object,
+            refreshTokenRepository.Object,
             passwordEncrypter.Object,
             cepValidator.Object,
             emailService.Object,
