@@ -20,6 +20,9 @@ appsettings.Local.json
 !.env.example
 .github/*
 .github
+!.github/
+!.github/workflows/
+!.github/workflows/*.yml
 
 # requisição
 
