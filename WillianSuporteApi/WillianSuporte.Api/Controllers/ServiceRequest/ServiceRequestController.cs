@@ -183,7 +183,10 @@ namespace WillianSuporte.Api.Controllers.ServiceRequest
         public async Task<IActionResult> DownloadReceiptPdf([FromRoute] Guid id)
         {
             Guid userId = GetUserId();
-            byte[] pdfBytes = await _serviceRequestService.GenerateReceiptPdfAsync(id, userId, false);
+            byte[] pdfBytes = await _serviceRequestService.GenerateReceiptPdfAsync(
+                id,
+                userId,
+                User.IsInRole("Técnico"));
             return File(pdfBytes, "application/pdf", $"Recibo_Quitacao_{id}.pdf");
         }
 
