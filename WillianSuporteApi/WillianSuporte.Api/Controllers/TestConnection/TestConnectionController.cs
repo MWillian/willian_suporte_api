@@ -10,15 +10,21 @@ namespace WillianSuporte.Api.Controllers.TestConnection
     public class TestConnectionController : ControllerBase
     {
         private readonly AppDbContext _dbContext;
+        private readonly IHostEnvironment _environment;
 
-        public TestConnectionController(AppDbContext context)
+        public TestConnectionController(AppDbContext context, IHostEnvironment environment)
         {
             _dbContext = context;
+            _environment = environment;
         }
         [AllowAnonymous]
         [HttpGet("check")]
         public IActionResult CheckConnection()
         {
+            if (!_environment.IsDevelopment())
+            {
+                return NotFound();
+            }
             try
             {
                 // Recupera a Connection String que a API realmente resolveu na injeção de dependência

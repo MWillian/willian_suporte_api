@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using WillianSuporte.Api.BackgroundServices;
 using WillianSuporte.Api.Filters;
@@ -174,7 +175,7 @@ try
         .AddPolicy("Client", policy =>
         policy.RequireRole(UserRoles.Cliente.ToString()))
         .AddPolicy("Technician", policy =>
-        policy.RequireRole("role", UserRoles.Técnico.ToString()))
+        policy.RequireRole(UserRoles.Técnico.ToString()))
         .AddPolicy("TechnicianOrAdmin", policy =>
         policy.RequireAssertion(context =>
             context.User.IsInRole(UserRoles.Técnico.ToString())
@@ -187,6 +188,13 @@ try
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddMvc(options => options.Filters.Add<ExceptionFilter>());
 
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
+    });
+
     builder.Services.AddHsts(options =>
     {
         options.IncludeSubDomains = true;
@@ -194,6 +202,8 @@ try
     });
 
     var app = builder.Build();
+
+    app.UseForwardedHeaders();
 
     app.UseHttpsRedirection();
 

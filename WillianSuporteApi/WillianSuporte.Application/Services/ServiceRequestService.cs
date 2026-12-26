@@ -295,7 +295,7 @@ namespace WillianSuporte.Application.Services
 
             if (serviceRequest.UserId != userId)
             {
-                throw new UnauthorizedAccessException("Operação inválida.");
+                throw new UnauthorizedException("Operação inválida.");
             }
 
             ValidateDiagnosticServiceHasDiagnosis(serviceRequest);

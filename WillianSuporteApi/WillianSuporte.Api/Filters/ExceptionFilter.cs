@@ -19,6 +19,13 @@ namespace WillianSuporte.Api.Filters
             {
                 HandleProjectException(context);
             }
+            else if (context.Exception is UnauthorizedAccessException unauthorizedEx)
+            {
+                var errorResponse = new ResponseError(unauthorizedEx.Message);
+                context.HttpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Result = new ObjectResult(errorResponse);
+                _logger.LogWarning(unauthorizedEx, "Unauthorized access: {Message}", unauthorizedEx.Message);
+            }
             else
             {
                 ThrowUnknownError(context);

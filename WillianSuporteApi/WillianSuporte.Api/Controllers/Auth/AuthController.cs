@@ -86,14 +86,7 @@ namespace WillianSuporte.Api.Controllers.Auth
         public async Task<IActionResult> Login([FromBody] RequestLogin request)
         {
             var response = await _authService.LoginAsync(request);
-            var cookieOptions = new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = true,
-                SameSite = SameSiteMode.Strict,
-                Expires = DateTime.UtcNow.AddDays(7)
-            };
-            Response.Cookies.Append("refreshToken", response.RefreshToken, cookieOptions);
+            Response.Cookies.Append("refreshToken", response.RefreshToken, BuildRefreshTokenCookieOptions(includeExpires: true));
             return Ok(new
             {
                 response.Name,
@@ -117,7 +110,7 @@ namespace WillianSuporte.Api.Controllers.Auth
                 return Unauthorized();
             }
             await _authService.LogoutAsync(token);
-            Response.Cookies.Delete("refreshToken");
+            Response.Cookies.Delete("refreshToken", BuildRefreshTokenCookieOptions(includeExpires: false));
             return NoContent();
         }
 
@@ -132,14 +125,7 @@ namespace WillianSuporte.Api.Controllers.Auth
                 return BadRequest();
             }
             var response = await _authService.TokenRefresh(token);
-            var cookieOptions = new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = true,
-                SameSite = SameSiteMode.Strict,
-                Expires = DateTime.UtcNow.AddDays(7)
-            };
-            Response.Cookies.Append("refreshToken", response.RefreshToken, cookieOptions);
+            Response.Cookies.Append("refreshToken", response.RefreshToken, BuildRefreshTokenCookieOptions(includeExpires: true));
             return Ok(new
             {
                 response.Token
@@ -180,6 +166,24 @@ namespace WillianSuporte.Api.Controllers.Auth
                 return cookieToken;
             }
             return null;
+        }
+
+        private CookieOptions BuildRefreshTokenCookieOptions(bool includeExpires)
+        {
+            var isHttps = Request.IsHttps;
+            var options = new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = isHttps,
+                SameSite = isHttps ? SameSiteMode.None : SameSiteMode.Lax
+            };
+
+            if (includeExpires)
+            {
+                options.Expires = DateTime.UtcNow.AddDays(7);
+            }
+
+            return options;
         }
 
         [EnableRateLimiting("auth")]
